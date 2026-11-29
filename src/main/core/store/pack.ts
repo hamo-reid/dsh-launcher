@@ -21,9 +21,10 @@
  * `needsInstall` rather than as a failure, because the fix is one command the
  * launcher already offers.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { runPnpm } from '../dsh/pnpm.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import { pathIdentifierInvalid, versionInvalid } from '../profile/name-guard.ts'
 import type { DevPlugin, DevRunResult } from '../../../shared/types.ts'
@@ -80,7 +81,7 @@ export interface PackResult extends DevRunResult {
 /** The dev package's declared name and version, or `undefined` when unreadable. */
 function packIdentity(dir: string): { name: string; version: string } | undefined {
   try {
-    const m = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: string; version?: string }
+    const m = readJsonFile<{ name?: string; version?: string }>(join(dir, 'package.json'))
     const name = typeof m.name === 'string' ? m.name.trim() : ''
     if (name === '') return undefined
     return { name, version: typeof m.version === 'string' ? m.version.trim() : '' }

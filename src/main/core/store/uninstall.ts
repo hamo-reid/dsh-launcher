@@ -10,9 +10,10 @@
  * junction-aware ({@link deleteTreePhysical}) and reports what it could not
  * remove instead of abandoning the rest.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { runPnpm } from '../dsh/pnpm.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import { pathWithin } from '../profile/name-guard.ts'
 import { pluginVersionDir, stashLeaf, storeTrashDir, versionsRoot } from './layout.ts'
@@ -132,7 +133,7 @@ function legacyRemove(dir: string, name: string): void {
   const manifestPath = join(dir, 'package.json')
   if (existsSync(manifestPath)) {
     try {
-      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dependencies?: Record<string, string> }
+      const manifest = readJsonFile<{ dependencies?: Record<string, string> }>(manifestPath)
       if (manifest.dependencies?.[name] !== undefined) {
         delete manifest.dependencies[name]
         writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')

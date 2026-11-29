@@ -3,9 +3,10 @@
  * bundled-node invocation, and reading a version out of the nearest manifest.
  */
 
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import os from 'node:os'
+import { readJsonFile } from '../shared/json-file.ts'
 
 /** A runnable-from-anywhere launch command (absolute path). A source checkout
  * maps to `node --import tsx/esm "<repo>/apps/cli/src/bin.ts"`; a real dsh
@@ -55,9 +56,7 @@ export function resolveLaunchEntry(execPath: string): LaunchEntry {
  * object), normalized for joining against the package root. */
 function readPackageBin(pkgRoot: string): string | undefined {
   try {
-    const manifest = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as {
-      bin?: string | Record<string, string>
-    }
+    const manifest = readJsonFile<{ bin?: string | Record<string, string> }>(join(pkgRoot, 'package.json'))
     if (typeof manifest.bin === 'string') return manifest.bin
     if (manifest.bin !== null && typeof manifest.bin === 'object') {
       const value = manifest.bin['dsh'] ?? Object.values(manifest.bin)[0]
@@ -93,7 +92,7 @@ export function resolveTargetPath(target: string): string {
 /** Read the `version` from a manifest ('' if unreadable/absent). */
 export function readPkgVersion(manifestPath: string): string {
   try {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { version?: string }
+    const manifest = readJsonFile<{ version?: string }>(manifestPath)
     return manifest.version ?? ''
   } catch {
     return ''

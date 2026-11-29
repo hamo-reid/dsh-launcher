@@ -8,6 +8,7 @@ import AdmZip from 'adm-zip'
 import { exportProfile, importProfile, listLocalBundles, mirrorProfile } from '../../core/profile/profile.ts'
 import { contextForEntry, dshEntryById, pluginDir } from '../../core/profile/appState.ts'
 import { addDirToZip } from '../../core/shared/app-util.ts'
+import { parseJsonText } from '../../core/shared/json-file.ts'
 import { fail, E } from '../../core/shared/errors.ts'
 import { dialogFilter, dialogTitle } from '../../core/shared/dialog-text.ts'
 import { ctxOf } from '../ctxOf.ts'
@@ -85,7 +86,7 @@ export function registerProfileTransferIpc(): void {
     let name = ''
     let dshVersion = ''
     try {
-      const parsed = JSON.parse(json) as { name?: unknown; dshVersion?: unknown }
+      const parsed = parseJsonText<{ name?: unknown; dshVersion?: unknown }>(json)
       name = typeof parsed.name === 'string' ? parsed.name : ''
       dshVersion = typeof parsed.dshVersion === 'string' ? parsed.dshVersion : ''
     } catch { /* 预览用；解析失败由导入兜底 */ }

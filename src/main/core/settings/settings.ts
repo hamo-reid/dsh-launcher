@@ -29,6 +29,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
+import { parseJsonText } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import {
   CURRENT_SCHEMA_VERSION, isRecord, normalizeSettings, runMigrations, splitDsh, splitLaunch, splitPrefs,
@@ -135,7 +136,7 @@ function importLegacyJson(): void {
   if (!existsSync(legacy)) return
   if (countRows() > 0) return
   try {
-    const parsed = normalizeSettings(JSON.parse(readFileSync(legacy, 'utf8')) as unknown)
+    const parsed = normalizeSettings(parseJsonText(readFileSync(legacy, 'utf8')))
     if (Object.keys(parsed).length > 0) {
       current = parsed
       schemaVersion = CURRENT_SCHEMA_VERSION
@@ -314,7 +315,7 @@ export function exportSettings(): string {
 /** Import a settings export (or a bare `AppSettings` object). Refuses an export
  * written by a newer schema so an older build never corrupts it. */
 export function importSettings(json: string): void {
-  const parsed = JSON.parse(json) as unknown
+  const parsed = parseJsonText(json)
   const envelope = isRecord(parsed) && isRecord(parsed.app) ? parsed : { app: parsed }
   const fromVersion = typeof envelope.schemaVersion === 'number' ? envelope.schemaVersion : 0
   if (fromVersion > CURRENT_SCHEMA_VERSION) {

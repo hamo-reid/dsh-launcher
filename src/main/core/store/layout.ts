@@ -9,8 +9,9 @@
  * once; `installIntoProfile` links a profile to one specific version's package.
  * A per-plugin staging dir holds an in-flight download.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import { compareVersionsLoose } from '../shared/version.ts'
 
@@ -35,7 +36,7 @@ export interface StoreManifest {
  * misleading "package not found". */
 export function readVersion(dir: string): string | undefined {
   try {
-    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: unknown }
+    const pkg = readJsonFile<{ version?: unknown }>(join(dir, 'package.json'))
     return typeof pkg.version === 'string' ? pkg.version : undefined
   } catch {
     return undefined

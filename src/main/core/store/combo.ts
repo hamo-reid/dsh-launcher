@@ -3,11 +3,11 @@
  * plus the disabled overrides from the profile's own user patch.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { homePatchPath, profileDir, profilePatchPath } from '../profile/home.ts'
 import { readManifest } from '../profile/manifest.ts'
-import { MANIFEST_FILE_NAME } from '../profile/manifest-file.ts'
+import { MANIFEST_FILE_NAME, readManifestFile, writeManifestFile } from '../profile/manifest-file.ts'
 import { moduleSearchRoots } from './module-resolve.ts'
 import { bundlePatchRels, declaredBundlePatches } from './bundle-manifest.ts'
 import {
@@ -405,10 +405,7 @@ function declaresBundle(ctx: DshContext, pkgName: string, profile: string, roots
 export function reconcileBundles(ctx: DshContext, profile: string): { added: string[]; removed: string[] } {
   const manifestPath = join(profileDir(ctx, profile), 'package.json')
   if (!existsSync(manifestPath)) throw new Error(`profile "${profile}" 不存在`)
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-    dependencies?: Record<string, string>
-    dsh?: { profile?: { bundles?: string[] } }
-  }
+  const manifest = readManifestFile(manifestPath)
   const deps = Object.keys(manifest.dependencies ?? {})
   const bundles = manifest.dsh?.profile?.bundles ?? []
   const roots = moduleSearchRoots(ctx, profile)
@@ -431,7 +428,7 @@ export function reconcileBundles(ctx: DshContext, profile: string): { added: str
   }
   if (added.length > 0 || removed.length > 0) {
     manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: next } }
-    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+    writeManifestFile(manifestPath, manifest)
   }
   return { added, removed }
 }

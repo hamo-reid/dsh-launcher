@@ -8,6 +8,7 @@ import AdmZip from 'adm-zip'
 import { contextForEntry, dshEntryById, type DshContext } from '../../core/profile/appState.ts'
 import { exportDshData, importDshData, mirrorDshData } from '../../core/profile/home-data.ts'
 import { fail, failFromError, E } from '../../core/shared/errors.ts'
+import { parseJsonText } from '../../core/shared/json-file.ts'
 import { dialogFilter, dialogTitle } from '../../core/shared/dialog-text.ts'
 import type { DshDataImportResult, DshDataManifest, DshEntry, IpcResult } from '../../../shared/types.ts'
 
@@ -61,7 +62,7 @@ export function registerHomeDataIpc(): void {
       let manifest: DshDataManifest | null = null
       const entry = new AdmZip(file).getEntry('data-manifest.json')
       if (entry !== undefined && entry !== null) {
-        try { manifest = JSON.parse(entry.getData().toString('utf8')) as DshDataManifest } catch { /* unreadable */ }
+        try { manifest = parseJsonText<DshDataManifest>(entry.getData().toString('utf8')) } catch { /* unreadable */ }
       }
       return { ok: true, value: { file, manifest } }
     } catch (error) {

@@ -26,6 +26,7 @@ import { dirname, join } from 'node:path'
 import AdmZip from 'adm-zip'
 import { parseVersion } from '../shared/version.ts'
 import { PATCH_FILE_NAME } from '../patch/patch.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import type { DshContext } from './appState.ts'
 import type { DshDataManifest, DshDataImportResult } from '../../../shared/types.ts'
@@ -129,7 +130,7 @@ function probeStorageVersions(home: string): Record<string, number> {
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json')) continue
     try {
-      const parsed = JSON.parse(readFileSync(join(dir, file), 'utf8')) as { version?: unknown }
+      const parsed = readJsonFile<{ version?: unknown }>(join(dir, file))
       if (typeof parsed.version === 'number') out[file] = parsed.version
     } catch { /* skip unreadable */ }
   }
@@ -149,7 +150,7 @@ function addTree(zip: AdmZip, base: string, zipRoot = ''): void {
 /** Read the `data-manifest.json` from an extracted archive dir, or `null`. */
 function readDataManifest(dir: string): DshDataManifest | null {
   try {
-    return JSON.parse(readFileSync(join(dir, 'data-manifest.json'), 'utf8')) as DshDataManifest
+    return readJsonFile<DshDataManifest>(join(dir, 'data-manifest.json'))
   } catch {
     return null
   }

@@ -7,8 +7,9 @@
  * filename and the serialization are needed on both sides of `manifest.ts`'s
  * dependency on `home.ts`, and a leaf module is the alternative to a cycle.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJsonFile } from '../shared/json-file.ts'
 import type { ProfilePatchReload } from '../../../shared/types.ts'
 
 export const MANIFEST_FILE_NAME = 'package.json'
@@ -28,9 +29,11 @@ function stringifyManifest(manifest: RawManifest): string {
 }
 
 /** Read one manifest file. Throws on a malformed document — a corrupt manifest is
- * an error the caller must see, never an empty profile. */
+ * an error the caller must see, never an empty profile. A UTF-8 BOM is tolerated:
+ * a manifest written by Windows tooling (PowerShell's `Out-File` / `>`) opens with
+ * one, and rejecting it fails every read of an otherwise valid profile. */
 export function readManifestFile(path: string): RawManifest {
-  return JSON.parse(readFileSync(path, 'utf8')) as RawManifest
+  return readJsonFile<RawManifest>(path)
 }
 
 /** Write one manifest file. */

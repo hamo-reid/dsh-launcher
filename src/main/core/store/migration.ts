@@ -6,10 +6,11 @@
  * marker lets the probe retire later. Read side keeps working on legacy stores.
  */
 
-import { cpSync, existsSync, mkdirSync, realpathSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, realpathSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, normalize } from 'node:path'
 import { runPnpm } from '../dsh/pnpm.ts'
 import { dshScopes, profilesRoot } from '../profile/appState.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import {
   initStore, pluginVersionDir, readVersion, storeVersions, type ProfileManifestShape, type StoreManifest,
@@ -25,7 +26,7 @@ export function needsStoreMigration(storeDir: string): boolean {
   if (!existsSync(manifestPath)) return false
   let manifest: StoreManifest
   try {
-    manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as StoreManifest
+    manifest = readJsonFile<StoreManifest>(manifestPath)
   } catch {
     return false
   }
@@ -45,7 +46,7 @@ export async function migrateLegacyStore(storeDir: string): Promise<void> {
   if (!existsSync(manifestPath)) return
   let manifest: StoreManifest
   try {
-    manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as StoreManifest
+    manifest = readJsonFile<StoreManifest>(manifestPath)
   } catch {
     return
   }
@@ -146,7 +147,7 @@ async function rewriteProfileLinks(moves: { old: string; next: string }[]): Prom
       if (!existsSync(mp)) continue
       let m: ProfileManifestShape
       try {
-        m = JSON.parse(readFileSync(mp, 'utf8'))
+        m = readJsonFile<ProfileManifestShape>(mp)
       } catch {
         continue
       }

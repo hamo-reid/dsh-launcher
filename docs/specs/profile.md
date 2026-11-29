@@ -66,6 +66,12 @@
   是**整个匹配失败**（不是多捕一个字符）—— 名册会整份消失、`disabled` / `insert:` 都读不出来，
   连 `run:start` 的重复行预检都会漏报。写入统一 LF 是刻意的：这些文件由 Launcher 维护，
   而读取保持宽容，编辑器再存回 CRLF 也不会坏。
+- **JSON 读取容忍开头 UTF-8 BOM，写回一律无 BOM**：Windows 上由脚本生成的
+  `package.json`（PowerShell 5.1 的 `Out-File` / `>` 默认加 BOM）开头是 `EF BB BF`，而
+  `JSON.parse` 直接抛 `Unexpected token '\ufeff'`——一个不可见字节就能让启动扫描、MCP
+  名册、插件库全部报 internal error。读取统一走 `core/shared/json-file.ts`：剥掉**开头一个**
+  U+FEFF 再解析（值内部的同码点原样保留），写回时不带该字节。理由与 CRLF 一致：文件可能不是
+  Launcher 写的，没法要求外部工具守规矩。
 - **patch 行 id 走白名单**，不接受任意 id。
 - **`!!js` 只读**：可解析，永不 dump 回 js-yaml。
 - **跨 profile 复制 / 移动 patch**：按行 id 合并到目标 profile，写前复验；移动则清空源行。

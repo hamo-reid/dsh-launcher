@@ -214,6 +214,16 @@ describe('profile files (source mode)', () => {
     expect(() => writeProfileFile(ctx(), 'p', 'manifest', JSON.stringify({ dependencies: { a: 1 } }))).toThrow(/dependencies/)
   })
 
+  // A BOM pasted into the editor (or already in the file it was loaded from)
+  // must validate, and must not be written back: the byte is invisible, so a
+  // round-trip would keep a needless mark in the profile for ever.
+  it('accepts a BOM on save and writes the manifest without it', () => {
+    mkdirSync(join(profiles(), 'p'), { recursive: true })
+    const body = JSON.stringify({ dependencies: { a: '^1' } })
+    writeProfileFile(ctx(), 'p', 'manifest', `\ufeff${body}`)
+    expect(readProfileFile(ctx(), 'p', 'manifest').text).toBe(body)
+  })
+
   it('round-trips a valid patch and rejects a non-array one', () => {
     mkdirSync(join(profiles(), 'p'), { recursive: true })
     writeProfileFile(ctx(), 'p', 'patch', '- id: a\n')
@@ -364,6 +374,15 @@ describe('importProfile', () => {
     const r = await importProfile(ctx(), payload, { name: 'nou' })
     expect(r.ok).toBe(false)
     expect('dshMismatch' in r && r.dshMismatch === true).toBe(true)
+  })
+
+  // An export is a file a user can pass around and re-save; Windows tooling
+  // prepends a BOM, which must not make it unimportable.
+  it('imports a payload that opens with a BOM', async () => {
+    const payload = `\ufeff${JSON.stringify({ dshVersion: '1.0.0', bundles: [], dependencies: {}, userPatch: '' })}`
+    const r = await importProfile(ctx(), payload, { name: 'bom' })
+    expect(r.ok).toBe(true)
+    expect(existsSync(join(profiles(), 'bom', 'package.json'))).toBe(true)
   })
 
   it('imports in-box dsh bundles without any store install', async () => {

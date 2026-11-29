@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import AdmZip from 'adm-zip'
 import { PNPM_WORKSPACE_YAML, runPnpm, type PnpmResult } from '../dsh/pnpm.ts'
+import { parseJsonText, readJsonFile } from '../shared/json-file.ts'
+import { writeManifestFile } from '../profile/manifest-file.ts'
 import { logger } from '../shared/logger.ts'
 import {
   archivedPluginNames, initStore, latestStoreVersion, pluginVersionDir, readVersion, stashLeaf, storeTrashDir,
@@ -28,9 +30,7 @@ import { listBundleSubdepNames } from './subdeps.ts'
 /** Whether an installed package's manifest declares a `dsh.bundle` patch. */
 function declaresBundlePatch(pkgDir: string): boolean {
   try {
-    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
-      dsh?: { bundle?: { patch?: string } }
-    }
+    const manifest = readJsonFile<{ dsh?: { bundle?: { patch?: string } } }>(join(pkgDir, 'package.json'))
     return manifest.dsh?.bundle?.patch !== undefined
   } catch {
     return false
@@ -470,7 +470,7 @@ export async function addLocalPlugin(storeDir: string, path: string): Promise<Pn
   }
 
   if (!existsSync(join(source, 'package.json'))) return { ok: false, text: '不是有效的插件包（缺少 package.json）' }
-  const srcName = (JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')) as { name?: string }).name
+  const srcName = readJsonFile<{ name?: string }>(join(source, 'package.json')).name
   if (!srcName) return { ok: false, text: '插件包缺少 name 字段' }
   return installSource(storeDir, srcName, `file:${source}`)
 }
@@ -499,7 +499,7 @@ const NON_REGISTRY_SPEC = /^(?:file|link|workspace|portal|catalog|git\+|github|g
 async function refreshPluginDependencies(dir: string, pkgDir: string, storeDir: string): Promise<boolean> {
   let manifest: { dependencies?: Record<string, string> }
   try {
-    manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as typeof manifest
+    manifest = readJsonFile<{ dependencies?: Record<string, string> }>(join(pkgDir, 'package.json'))
   } catch {
     return false
   }
@@ -557,7 +557,7 @@ export async function installIntoProfile(
   if (!existsSync(manifestPath)) return { ok: false, text: `profile "${profile}" 不存在`, activated: false }
 
   const originalManifestText = readFileSync(manifestPath, 'utf8')
-  const manifest = JSON.parse(originalManifestText) as ProfileManifestShape
+  const manifest = parseJsonText<ProfileManifestShape>(originalManifestText)
   // Switching a profile off a dev link is the one thing this function can do
   // that the user did not ask for: the link disappears from the manifest and the
   // working copy stops being loaded. Ask first - the dev registration survives
@@ -614,7 +614,7 @@ export async function installIntoProfile(
     }
   }
   try {
-    if (manifestChanged) writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+    if (manifestChanged) writeManifestFile(manifestPath, manifest)
 
     // A hotfixed dependency changes dist.integrity under the same version; refresh
     // this plugin's direct registry deps so the install does not replay the old
@@ -644,7 +644,7 @@ export async function installIntoProfile(
     if (!existsSync(storeManifestPath)) return { ok: true, text: `已作为 file 依赖安装（${pkg}）`, activated: false }
     let installed: ProfileManifestShape
     try {
-      installed = JSON.parse(readFileSync(storeManifestPath, 'utf8')) as ProfileManifestShape
+      installed = readJsonFile<ProfileManifestShape>(storeManifestPath)
     } catch {
       return { ok: true, text: `已作为 file 依赖安装（${pkg}）`, activated: false }
     }
@@ -654,7 +654,7 @@ export async function installIntoProfile(
     const bundles = manifest.dsh?.profile?.bundles ?? []
     if (!bundles.includes(pkg)) {
       manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: [...bundles, pkg] } }
-      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+      writeManifestFile(manifestPath, manifest)
       return { ok: true, text: `已激活：${pkg} 声明了 dsh.bundle，已加入 bundle 层`, activated: true }
     }
     return { ok: true, text: `已在 bundle 层（${pkg}）`, activated: true }

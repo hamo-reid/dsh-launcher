@@ -12,9 +12,10 @@
  * web bundle.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { PATCH_FILE_NAME } from '../patch/patch.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 
 /** A `dsh.bundle.patch` value as its file list: one path, or an ordered list.
  * Unusable entries are dropped; anything else declares nothing. */
@@ -30,9 +31,7 @@ function patchFiles(declared: unknown): string[] {
  * or when its manifest is missing or unreadable. */
 export function declaredBundlePatches(pkgDir: string): string[] {
   try {
-    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
-      dsh?: { bundle?: { patch?: unknown } }
-    }
+    const manifest = readJsonFile<{ dsh?: { bundle?: { patch?: unknown } } }>(join(pkgDir, 'package.json'))
     return patchFiles(manifest.dsh?.bundle?.patch)
   } catch {
     // A missing or invalid manifest is not a declaration.

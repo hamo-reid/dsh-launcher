@@ -12,6 +12,7 @@ import { PNPM_WORKSPACE_YAML, runPnpm, type PnpmResult } from '../dsh/pnpm.ts'
 import { addLocalPlugin, addPlugin, installIntoProfile, installedStoreVersion } from '../store/plugins.ts'
 import { versionsRoot } from '../store/layout.ts'
 import { pathOutsideRoot } from './name-guard.ts'
+import { parseJsonText, readJsonFile } from '../shared/json-file.ts'
 import { satisfiesRange } from '../shared/version.ts'
 import { writeNewProfileId } from './launch-config.ts'
 import { assertCustomProfileName } from './lifecycle.ts'
@@ -53,7 +54,7 @@ export interface ProfileExport {
 function readStoreDeps(storeDir: string): Record<string, string> {
   if (storeDir === '') return {}
   try {
-    const pkg = JSON.parse(readFileSync(join(storeDir, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }
+    const pkg = readJsonFile<{ dependencies?: Record<string, string> }>(join(storeDir, 'package.json'))
     return pkg.dependencies ?? {}
   } catch {
     return {}
@@ -197,7 +198,7 @@ export async function importProfile(
   onProgress?: (step: ImportStep) => void,
 ): Promise<ImportProfileResult> {
   const emit: (step: ImportStep) => void = onProgress ?? (() => {})
-  const data = JSON.parse(json) as Record<string, unknown>
+  const data = parseJsonText<Record<string, unknown>>(json)
   if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('导入内容不是对象')
 
   // dependencies (raw, may carry link: in legacy files — used for source guess).

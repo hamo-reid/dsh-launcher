@@ -409,6 +409,17 @@ describe('listMcpServers', () => {
     mkProfile('p', [], {})
     expect(listMcpServers(ctx(), 'p')).toEqual([])
   })
+
+  // The startup scan reads every profile's manifest; one written by PowerShell
+  // (`Out-File` / `>`, which emits a BOM) used to abort the whole scan with
+  // `Unexpected token '\ufeff'` instead of being read.
+  it('scans a profile whose manifest opens with a BOM', () => {
+    mkProfile('p', [], {})
+    mkUserPatch('p', ROW('mcp-a', 'alpha'))
+    const manifestPath = join(profileDir('p'), 'package.json')
+    writeFileSync(manifestPath, `\ufeff${readFileSync(manifestPath, 'utf8')}`)
+    expect(listMcpServers(ctx(), 'p').map(s => s.serverName)).toEqual(['alpha'])
+  })
 })
 
 /**

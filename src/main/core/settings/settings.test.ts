@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeToTrayEnabled, loadSettings, nodePreferenceValue, openDatabase, saveSettings } from './settings.ts'
+import { closeToTrayEnabled, exportSettings, importSettings, loadSettings, nodePreferenceValue, openDatabase, saveSettings } from './settings.ts'
 
 let dirs: string[] = []
 
@@ -86,5 +86,26 @@ describe('migrateLegacyJson', () => {
     writeFileSync(join(dir, 'settings.json'), '{not json')
     await openDatabase(join(dir, 'app.sqlite'))
     expect(loadSettings()).toEqual({})
+  })
+
+  // PowerShell 5.1 writes a UTF-8 BOM by default; `JSON.parse` rejects it, and a
+  // legacy file that fails here would be skipped in silence on first launch.
+  it('imports a legacy settings.json that opens with a BOM', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pm-settings-bom-')); dirs.push(dir)
+    writeFileSync(join(dir, 'settings.json'), `\ufeff${JSON.stringify({ pluginDir: '/bom' })}`)
+    await openDatabase(join(dir, 'app.sqlite'))
+    expect(loadSettings()).toEqual({ pluginDir: '/bom' })
+  })
+})
+
+describe('importSettings', () => {
+  beforeEach(async () => { await freshDb() })
+
+  it('accepts an export that opens with a BOM', () => {
+    saveSettings({ pluginDir: '/store' })
+    const json = `\ufeff${exportSettings()}`
+    saveSettings({})
+    importSettings(json)
+    expect(loadSettings().pluginDir).toBe('/store')
   })
 })

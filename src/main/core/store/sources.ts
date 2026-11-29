@@ -8,8 +8,9 @@
  * so an update check can later resolve a GitHub repo for a github-installed
  * plugin. Older stores hold a bare kind string; both shapes are read.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJsonFile } from '../shared/json-file.ts'
 import type { PluginSource } from '../../../shared/types.ts'
 import { parseSource } from './git-source.ts'
 
@@ -50,7 +51,7 @@ type RawValue = PluginSource | PluginSourceRecord
 
 function readRaw(storeDir: string): Record<string, RawValue> {
   try {
-    const v: unknown = JSON.parse(readFileSync(sourcesFile(storeDir), 'utf8'))
+    const v = readJsonFile(sourcesFile(storeDir))
     return v !== null && typeof v === 'object' ? (v as Record<string, RawValue>) : {}
   } catch {
     return {}

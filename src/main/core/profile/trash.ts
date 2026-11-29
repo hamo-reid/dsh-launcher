@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, renameSync, statSync, ut
 import { join } from 'node:path'
 import { profilesDir } from './home.ts'
 import { PATCH_FILE_NAME, parsePatchRows } from '../patch/patch.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import type { DshContext } from './appState.ts'
 import type { TrashItem } from '../../../shared/types.ts'
@@ -54,7 +55,7 @@ export function listTrashItems(ctx: DshContext): TrashItem[] {
     if (!existsSync(manifestPath)) continue
     let manifest: ManifestShape = {}
     try {
-      manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ManifestShape
+      manifest = readJsonFile<ManifestShape>(manifestPath)
     } catch {
       continue
     }

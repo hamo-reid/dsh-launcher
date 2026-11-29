@@ -13,9 +13,10 @@
  * is already gone keeps the store archive occupied on Windows, even though the
  * manifest no longer mentions it — so a "full uninstall" has to see it too.
  */
-import { existsSync, lstatSync, readFileSync, readdirSync, type Stats } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, type Stats } from 'node:fs'
 import { join } from 'node:path'
 import { profilesRoot, type DshScope } from '../profile/appState.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import type { ProfileManifestShape } from './layout.ts'
 import type { PluginUsagePoint } from '../../../shared/types.ts'
 
@@ -72,7 +73,7 @@ export function scanPluginUsages(
       if (!existsSync(manifestPath)) continue
       let manifest: ProfileManifestShape
       try {
-        manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ProfileManifestShape
+        manifest = readJsonFile<ProfileManifestShape>(manifestPath)
       } catch {
         // A profile whose manifest cannot be parsed cannot be acted on either;
         // treat it as not using the plugin rather than failing the whole scan.

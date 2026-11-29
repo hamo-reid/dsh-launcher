@@ -19,8 +19,9 @@
  * the uninstall path decides whether deleting a version is safe. They must agree
  * or the UI would offer a fix the backend then refuses.
  */
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { readJsonFile } from '../shared/json-file.ts'
 
 /** The reference a profile declares, read against what is actually there. */
 export interface RefFacts {
@@ -85,7 +86,7 @@ export function readRef(pkg: string, profileDir: string, spec: string | undefine
 /** Read a manifest's dependencies, tolerating an absent or unreadable file. */
 export function readDeps(manifestPath: string): Record<string, string> {
   try {
-    const m = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dependencies?: Record<string, string> }
+    const m = readJsonFile<{ dependencies?: Record<string, string> }>(manifestPath)
     return m.dependencies ?? {}
   } catch {
     return {}

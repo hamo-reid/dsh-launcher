@@ -2,7 +2,7 @@
  * into and removing from it, and showing one to the user. */
 
 import { dialog, shell } from 'electron'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   addLocalPlugin, addPlugin, buildInstalledOverview, findInstalledDir, initStore, installIntoProfile, listPlugins,
@@ -12,6 +12,7 @@ import {
 import { listComboPlugins } from '../../core/store/combo.ts'
 import { dshEntryById, dshScopes, pluginDir, profilesRootFor, type DshScope } from '../../core/profile/appState.ts'
 import { inlineRelativeImages } from '../../core/shared/app-util.ts'
+import { readJsonFile } from '../../core/shared/json-file.ts'
 import { fetchPackageVersions, npmSearch } from '../../core/store/npm.ts'
 import { attachBindings, attachPluginSizes, attachRegistryLabels, versionSizes } from '../../core/store/overview.ts'
 import { storeVersions } from '../../core/store/layout.ts'
@@ -52,7 +53,7 @@ export function ensurePluginStore(dir: string): IpcResult<string> {
     // double as a pnpm project once plugins are installed).
     const manifestPath = join(target, 'package.json')
     if (existsSync(manifestPath)) {
-      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as unknown
+      const parsed = readJsonFile(manifestPath)
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return fail(E.storeBadManifest, { path: manifestPath })
       }

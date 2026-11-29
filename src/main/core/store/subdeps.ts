@@ -17,12 +17,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { parseNamedRows } from '../patch/patch.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { bundlePatchPaths } from './bundle-manifest.ts'
 
 /** The bundle's own package name, for excluding self-references from its sub-set. */
 function readBundleName(pkgDir: string): string | undefined {
   try {
-    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as { name?: string }
+    const manifest = readJsonFile<{ name?: string }>(join(pkgDir, 'package.json'))
     return manifest.name === undefined ? undefined : manifest.name
   } catch {
     return undefined

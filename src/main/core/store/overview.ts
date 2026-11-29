@@ -19,6 +19,7 @@ import { readPluginSourceRegistry } from './sources.ts'
 import { registryById } from './registry.ts'
 import { SHIPPED_BUNDLE_NAMES } from '../../../shared/profile-name.ts'
 import { profilesRoot, type DshScope } from '../profile/appState.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import type {
   InstalledOverviewRow, PluginKind, PluginOrigin, PluginProvenance, PluginSource,
 } from '../../../shared/types.ts'
@@ -89,7 +90,7 @@ function depIsLocalLink(spec: string | undefined, storeDir: string): boolean {
 function legacyListPlugins(dir: string): { name: string; version: string }[] {
   const manifestPath = join(dir, 'package.json')
   if (!existsSync(manifestPath)) return []
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as StoreManifest
+  const manifest = readJsonFile<StoreManifest>(manifestPath)
   return Object.entries(manifest.dependencies ?? {}).map(([name, version]) => ({ name, version }))
 }
 
@@ -216,7 +217,7 @@ export function buildInstalledOverview(dshes: DshScope[], storeDir: string): Ins
       if (!existsSync(manifestPath)) continue
       let manifest: { dependencies?: Record<string, string>; dsh?: { profile?: { bundles?: string[] } } }
       try {
-        manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+        manifest = readJsonFile(manifestPath)
       } catch {
         continue
       }
@@ -417,7 +418,7 @@ export function attachBindings(rows: InstalledOverviewRow[], dshes: DshScope[]):
       if (!entry.isDirectory()) continue
       let manifest: { dependencies?: Record<string, string> }
       try {
-        manifest = JSON.parse(readFileSync(join(root, entry.name, 'package.json'), 'utf8')) as typeof manifest
+        manifest = readJsonFile(join(root, entry.name, 'package.json'))
       } catch {
         continue
       }

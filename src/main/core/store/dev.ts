@@ -30,6 +30,7 @@ import { explainArchiveFailure, packDevPackage } from './pack.ts'
 import { profilesDir } from '../profile/home.ts'
 import { runPnpm } from '../dsh/pnpm.ts'
 import { createKeyedCache } from '../shared/keyed-cache.ts'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import type { DshContext } from '../profile/appState.ts'
 import type {
@@ -62,7 +63,7 @@ function notAPackage(spec: string): boolean {
 }
 
 function readManifest(dir: string): DevManifest {
-  return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as DevManifest
+  return readJsonFile<DevManifest>(join(dir, 'package.json'))
 }
 
 /** The package's entry file (relative), from `exports` then `main`. */

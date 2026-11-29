@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { profilePatchPath } from './home.ts'
 import { profilesRootFor, type DshContext } from './appState.ts'
 import { MANIFEST_FILE_NAME } from './manifest-file.ts'
+import { parseJsonText, stripBom } from '../shared/json-file.ts'
 import { assertPatchDocValid } from '../patch/patch.ts'
 import type { ProfileFileKind } from '../../../shared/types.ts'
 
@@ -30,7 +31,7 @@ export function readProfileFile(ctx: DshContext, name: string, kind: ProfileFile
 export function assertManifestText(text: string): void {
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = parseJsonText(text)
   } catch (error) {
     throw new Error(`package.json 不是合法 JSON：${String(error instanceof Error ? error.message : error)}`)
   }
@@ -60,11 +61,15 @@ export function assertManifestText(text: string): void {
   }
 }
 
-/** Write a profile's raw file after validation, then verify the bytes landed. */
+/** Write a profile's raw file after validation, then verify the bytes landed.
+ * A manifest is written back without a leading BOM: the read side tolerates one
+ * (see `readManifestFile`), and an invisible byte must not keep round-tripping
+ * through the editor. Any other file is written byte-for-byte as given. */
 export function writeProfileFile(ctx: DshContext, name: string, kind: ProfileFileKind, text: string): void {
-  if (kind === 'manifest') assertManifestText(text)
-  else assertPatchDocValid(text)
+  const next = kind === 'manifest' ? stripBom(text) : text
+  if (kind === 'manifest') assertManifestText(next)
+  else assertPatchDocValid(next)
   const path = profileFilePath(ctx, name, kind)
-  writeFileSync(path, text)
-  if (readFileSync(path, 'utf8') !== text) throw new Error('write verify failed')
+  writeFileSync(path, next)
+  if (readFileSync(path, 'utf8') !== next) throw new Error('write verify failed')
 }

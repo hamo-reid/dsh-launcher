@@ -3,9 +3,10 @@
  * npm, registering it, and the in-place upgrade of a managed install.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
+import { readJsonFile } from '../shared/json-file.ts'
 import { logger } from '../shared/logger.ts'
 import { resolveLaunchEntry } from './launch.ts'
 import { installDir, isDeletableDsh } from './probe.ts'
@@ -49,7 +50,7 @@ export function versionExists(targetDir: string): boolean {
  * `unknown` when the file is missing or malformed. */
 export function readInstalledVersion(manifestPath: string): string {
   try {
-    const pkg = JSON.parse(readFileSync(manifestPath, 'utf8')) as { version?: string }
+    const pkg = readJsonFile<{ version?: string }>(manifestPath)
     return pkg.version ?? 'unknown'
   } catch {
     return 'unknown'
