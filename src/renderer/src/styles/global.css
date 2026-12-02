@@ -68,11 +68,15 @@ body .ant-modal-wrap {
 
 /* The page's own vertical rhythm for a list of presets (views/PresetsSection.tsx),
    which antd's List no longer provides once its Split/Row wrappers are gone: the
-   rows are plain siblings, so the gap lives here instead of on every row. */
+   rows are plain siblings, so the gap lives here instead of on every row.
+   Each row is two lines (name + description) whose hover tint is inset by the
+   negative margin in the row itself, so the gap is the only thing separating one
+   preset from the next — 4px read as one block. 16px = antd's `padding` token,
+   one of the discrete literal steps ui-guidelines §2.2 allows in this file. */
 .pm-preset-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 16px;
 }
 
 /* One preset: the clickable region and its controls sit on one line, controls
