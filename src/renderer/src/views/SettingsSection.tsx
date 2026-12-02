@@ -10,6 +10,7 @@ import DataRootMoveModal from './DataRootMoveModal.tsx'
 import AppShell from '../components/AppShell.tsx'
 import NavList from '../components/NavList.tsx'
 import FieldLabel from '../components/FieldLabel.tsx'
+import RecentProblems from '../components/RecentProblems.tsx'
 import { useThemeMode } from '../ThemeProvider.tsx'
 import { useAppLang } from '../i18n'
 import { apiErrorText, requestHealthRefresh } from '../lib/ipc.ts'
@@ -701,6 +702,8 @@ export default function SettingsSection() {
                 >
                   {t('settings.logs.reveal')}
                 </Button>
+                {/* The last warnings/errors, so "why did that fail" needs no file explorer. */}
+                <RecentProblems limit={5} />
               </div>
             </Panel>
 
