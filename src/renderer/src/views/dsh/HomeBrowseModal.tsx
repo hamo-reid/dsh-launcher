@@ -2,9 +2,9 @@
  * The dsh home structure browser.
  *
  * One level at a time: opening a folder is its own `home:browse` call, so a deep
- * tree (`profiles` â†?a profile â†?`node_modules` â†?`.pnpm` â†?â€? costs only the
+ * tree (`profiles` â†’ a profile â†’ `node_modules` â†’ `.pnpm` â†’ â€¦) costs only the
  * levels someone actually opened. Read-only, like the usage panel it hangs off,
- * and with no "open folder" of its own â€?the panel above already offers that for
+ * and with no "open folder" of its own â€” the panel above already offers that for
  * the home itself, and a second button on every level is noise.
  *
  * The presentational half (`BrowseLevel`) is exported so a render test can pin
@@ -150,7 +150,7 @@ export function BrowseLevel({ data, onNavigate }: {
 
       {data.entries.length === 0
         // A budget that stopped before the first child has NOT shown an empty
-        // folder â€?the warning below is the honest statement.
+        // folder â€” the warning below is the honest statement.
         ? (data.truncated ? null : <div style={{ padding: 16, color: token.colorTextTertiary }}>{t('dsh.browse.empty')}</div>)
         : data.entries.map(entry => (
           <BrowseRow key={entry.name} entry={entry} onOpen={name => onNavigate(joinRel(data.relPath, name))} />

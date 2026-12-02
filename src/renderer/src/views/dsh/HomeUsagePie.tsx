@@ -1,13 +1,13 @@
 /**
- * The same numbers as the bar list, drawn as a donut â€?the other way of answering
+ * The same numbers as the bar list, drawn as a donut â€” the other way of answering
  * "what is big here" at a glance.
  *
  * chart.js (canvas) rather than a d3-based React chart library: recharts alone
  * pulled redux, immer and the whole `victory-vendor` d3 set into the DSH chunk
- * (70 kB â†?824 kB), which is the opposite of what a tab opened for one number
+ * (70 kB â†’ 824 kB), which is the opposite of what a tab opened for one number
  * should cost. chart.js has exactly one transitive dependency, ships its own
- * entrance animation, and the interaction the design wants â€?a hovered slice
- * that lifts out, a centre readout that follows the pointer â€?is a handful of
+ * entrance animation, and the interaction the design wants â€” a hovered slice
+ * that lifts out, a centre readout that follows the pointer â€” is a handful of
  * options.
  *
  * The centre readout and the legend are OUR DOM, not canvas text: they stay crisp
@@ -16,8 +16,8 @@
  *
  * Slices are the largest entries plus one aggregated remainder, so the donut
  * always adds up to the same total the bar list shows. Colors come from antd's
- * preset colour tokens (`token.blue`, `token.cyan`, â€? so they follow the theme
- * switch â€?`docs/ui-guidelines.md` Â§1 forbids raw hex here too.
+ * preset colour tokens (`token.blue`, `token.cyan`, â€¦) so they follow the theme
+ * switch â€” `docs/ui-guidelines.md` Â§1 forbids raw hex here too.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -95,7 +95,7 @@ export function formatShare(bytes: number, total: number): string {
   return percent < 1 ? '<1%' : `${String(Math.round(percent))}%`
 }
 
-/** Whether the OS asks for reduced motion â€?the donut must not animate then. */
+/** Whether the OS asks for reduced motion â€” the donut must not animate then. */
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false)
   useEffect(() => {
@@ -139,12 +139,12 @@ export default function HomeUsagePie({ entries }: { entries: readonly HomeEntryU
       borderWidth: 0,
       spacing: 2,
       borderRadius: 4,
-      // The hovered arc lifts out of the ring â€?the whole interaction, no tooltip.
+      // The hovered arc lifts out of the ring â€” the whole interaction, no tooltip.
       hoverOffset: CHART_BOX.hoverOffset,
     }],
     // `slices` is fully described by `signature` (label + bytes); the colors only
     // change with the theme, which rebuilds this component anyway. Depending on
-    // the array itself would defeat the memo â€?it is a new array every render.
+    // the array itself would defeat the memo â€” it is a new array every render.
   }), [signature])
   const chartOptions = useMemo<ChartOptions<'doughnut'>>(() => ({
     responsive: false,
