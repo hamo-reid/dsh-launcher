@@ -3,8 +3,9 @@
  *
  * - console: human-readable (dev visibility), mirrored with a `[dsh]` prefix.
  * - file: JSON-structured, one file per day (`main-<DATE>.log`), retaining
- *   KEEP_DAYS days via the rotating sink's `maxFiles` — so each line is both
- *   greppable and ready for a future log collector.
+ *   KEEP_DAYS days via the rotating sink's `maxFiles` and capped at
+ *   MAX_FILE_SIZE per file via `maxSize` — so each line is both greppable and
+ *   ready for a future log collector, and no single day can fill the disk.
  *
  * The public `logger.{debug,info,warn,error}(message, extra?)` surface is
  * unchanged from the previous zero-dep logger, so existing call sites (70+) were
@@ -32,6 +33,12 @@ type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 /** Severity ladder — debug lowest, so clamping the level at `debug` shows all. */
 const LEVELS: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 }
 const KEEP_DAYS = 7
+
+/** Per-file ceiling for the rotating sink. Day-based rotation alone bounds how
+ * far back the archive goes, not how big TODAY can get: a renderer that logs on
+ * every frame, or an install loop, could write hundreds of megabytes into one
+ * day. Beyond this the sink continues the day in `.1`, `.2` segments. */
+const MAX_FILE_SIZE = '10m'
 
 // ── per-sink severity thresholds ─────────────────────────────────────────────
 // The two sinks are throttled independently: CONSOLE honours DSH_LOG_CONSOLE_LEVEL
@@ -156,13 +163,30 @@ function emit(level: LogLevel, message: string, extra?: unknown, domain?: string
   }
 }
 
+export interface LoggerOptions {
+  /** Per-file ceiling for the rotating sink; `MAX_FILE_SIZE` when omitted.
+   * Injectable so a test can trip the rotation without writing 10 MB. */
+  maxSize?: string | number
+}
+
+/** Why the file sink could not be created, or `null` when it is (or was not yet
+ * tried). In a packaged build a broken sink means logging goes nowhere, so the
+ * reason is kept for the UI: "there are no logs" must never read as "nothing
+ * went wrong". */
+let sinkError: string | null = null
+
 /** Point the logger at a logs directory and attach the rotating file sink. */
-export function initLogger(dir: string): void {
+export function initLogger(dir: string, opts: LoggerOptions = {}): void {
   logsDir = dir
+  sinkError = null
   try {
     mkdirSync(logsDir, { recursive: true })
-  } catch {
-    logsDir = '' // fall back to console-only rather than crash on startup
+  } catch (error) {
+    // Fall back to console-only rather than crash on startup — but say so, on the
+    // one sink that still works, and keep the reason for the Settings page.
+    sinkError = error instanceof Error ? error.message : String(error)
+    console.error(`[dsh] log file sink disabled: ${sinkError}`)
+    logsDir = ''
   }
   if (logsDir === '') return
   const rotate = new DailyRotateFile({
@@ -170,6 +194,7 @@ export function initLogger(dir: string): void {
     filename: 'main-%DATE%.log',
     datePattern: 'YYYY-MM-DD',
     maxFiles: `${KEEP_DAYS}d`,
+    maxSize: opts.maxSize ?? MAX_FILE_SIZE,
     zippedArchive: false, // keep plain text so the day's log stays greppable
     format: fileFormat(),
     level: FILE_LEVEL,
@@ -180,9 +205,15 @@ export function initLogger(dir: string): void {
   loggerRef.add(rotate)
 }
 
-/** The configured logs directory (`''` before {@link initLogger}). */
+/** The configured logs directory (`''` before {@link initLogger}, or after a
+ * failed one). */
 export function logsDirectory(): string {
   return logsDir
+}
+
+/** Why the file sink is unavailable, when it is (see {@link initLogger}). */
+export function logSinkError(): string | null {
+  return sinkError
 }
 
 /** The `logger.*` surface (optionally tagged with a `domain` for routing/grep). */

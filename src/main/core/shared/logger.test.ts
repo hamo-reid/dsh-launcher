@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { child, closeLoggerForTest, initLogger, logger, logsDirectory, printBanner } from './logger.ts'
+import { child, closeLoggerForTest, initLogger, logSinkError, logger, logsDirectory, printBanner } from './logger.ts'
 
 let dirs: string[] = []
 
@@ -100,6 +100,29 @@ describe('logger', () => {
     expect(logsDirectory()).toBe('')
     initLogger(mk())
     expect(logsDirectory()).not.toBe('')
+  })
+
+  it('reports a file sink it could not create instead of going quiet', () => {
+    // A FILE where the logs directory should be: mkdir fails, and the app must be
+    // able to say "logging is off" rather than look like "nothing happened".
+    const d = mk()
+    const blocker = join(d, 'not-a-dir')
+    writeFileSync(blocker, 'x')
+    initLogger(blocker)
+    expect(logsDirectory()).toBe('')
+    expect(logSinkError()).not.toBeNull()
+    // A later, working init clears it again (the Settings page must recover too).
+    initLogger(d)
+    expect(logSinkError()).toBeNull()
+  })
+
+  it('rotates by size, so one day cannot grow without bound', async () => {
+    const d = mk()
+    initLogger(d, { maxSize: '8k' })
+    // ~50 kB of JSON lines against an 8 kB ceiling: several segments.
+    for (let i = 0; i < 400; i++) logger.info(`size ${String(i)}`, { pad: 'x'.repeat(80) })
+    await until(() => readdirSync(d).filter(name => name.startsWith('main-')).length > 1)
+    expect(readdirSync(d).filter(name => name.startsWith('main-')).length).toBeGreaterThan(1)
   })
 
   it('writes one JSON line to today log file via logger.info', async () => {
