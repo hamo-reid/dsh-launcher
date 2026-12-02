@@ -246,6 +246,7 @@ const zh = {
     'dsh.usage.idle': '点「开始统计」查看占用',
     'dsh.usage.recalc': '重新统计',
     'dsh.usage.measuringHome': '正在统计 {{home}}…',
+    'dsh.usage.scanProgress': '已扫描 {{count}} 项',
     'dsh.usage.stale': '结果可能已过期。',
     'dsh.usage.reclaimable': '可回收约 {{size}}',
     'dsh.usage.apparent': '逻辑大小 {{size}}',

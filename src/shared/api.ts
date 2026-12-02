@@ -16,6 +16,7 @@ import type {
   DshDataManifest,
   DshEntry,
   DshHomeTarget,
+  DshHomeScanProgress,
   DshHomeUsage,
   HomeBrowseResult,
   DshProfileInfo,
@@ -572,6 +573,8 @@ eedsConfirm instead of doing it. */
      * process for seconds behind a single spinner.
      */
     homeScan: (home: string) => Promise<IpcResult<DshHomeUsage>>
+    /** Pushes of `homeScan` progress (counts only). Returns an unsubscribe. */
+    onHomeScanProgress: (listener: (progress: DshHomeScanProgress) => void) => () => void
     /**
      * List ONE level of a managed home, for the structure browser. `relPath` is
      * `/`-separated and relative to the home ('' = the root); a path that would

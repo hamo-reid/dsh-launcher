@@ -1,5 +1,5 @@
 /**
- * Disk usage of the SELECTED dsh's home â€?the DSH page's "what is eating my disk"
+ * Disk usage of the SELECTED dsh's home â€” the DSH page's "what is eating my disk"
  * block.
  *
  * Manual, never automatic: measuring walks every profile's `node_modules`, so it
@@ -8,9 +8,9 @@
  *
  * Two numbers are shown, and they are not interchangeable:
  *
- *  - `reclaimableBytes` â€?bytes whose EVERY hard link lives inside that home: what
+ *  - `reclaimableBytes` â€” bytes whose EVERY hard link lives inside that home: what
  *    deleting it actually frees. This is the headline.
- *  - `apparentBytes` â€?the raw sum a file explorer shows. It counts one package
+ *  - `apparentBytes` â€” the raw sum a file explorer shows. It counts one package
  *    body once per link (pnpm hard-links it into the store, the dsh install and
  *    every profile), so it dwarfs the number above.
  *
@@ -40,7 +40,7 @@ type UsageView = 'bars' | 'pie'
  * A measured row can outlive the dsh it was measured for: the registry changes
  * while a completed scan sits on screen. Falling back to the id would print an
  * executable PATH as the heading, so an id the registry no longer knows is
- * dropped â€?the home path underneath still says which folder this is.
+ * dropped â€” the home path underneath still says which folder this is.
  * @param ids - the dsh ids the scan recorded for this home.
  * @param dshes - the live registry.
  */
@@ -174,7 +174,7 @@ export function HomeBlock({ row, owners, view, first = false }: {
 interface HomeUsagePanelProps {
   /** The registered dsh, so a shared home can name every owner. */
   dshes: readonly DshEntry[]
-  /** The page's current selection â€?the dsh this panel measures. */
+  /** The page's current selection â€” the dsh this panel measures. */
   selectedId?: string
 }
 
@@ -186,10 +186,19 @@ export default function HomeUsagePanel({ dshes, selectedId }: HomeUsagePanelProp
   const [usage, setUsage] = useState<DshHomeUsage | null>(null)
   const [view, setView] = useState<UsageView>('bars')
   const [pending, setPending] = useState<string | null>(null)
+  // Progress of the running scan (counts only). Cleared when a scan starts, so a
+  // stale number never sits under a fresh spinner.
+  const [progress, setProgress] = useState<{ visited: number; entries: number } | null>(null)
   const [error, setError] = useState('')
   // The selected dsh is a system/global install: its home is the host's, not a
-  // launcher cost, so there is nothing to measure â€?and saying so is the answer.
+  // launcher cost, so there is nothing to measure â€” and saying so is the answer.
   const [notManaged, setNotManaged] = useState(false)
+
+  // One subscription for the panel's lifetime: the push carries no request id,
+  // and only one scan runs at a time (the button is disabled while it does).
+  useEffect(() => window.api.dsh.onHomeScanProgress(next => {
+    setProgress({ visited: next.visited, entries: next.entries })
+  }), [])
 
   const selected = dshes.find(entry => entry.id === selectedId)
 
@@ -202,7 +211,7 @@ export default function HomeUsagePanel({ dshes, selectedId }: HomeUsagePanelProp
   }, [selectedId])
 
   // The home can change under a completed scan (`dsh:setHome`), and this panel
-  // never re-scans on its own â€?so say when the number on screen describes a
+  // never re-scans on its own â€” so say when the number on screen describes a
   // different folder than the one the dsh now points at.
   const stale = usage !== null && selected !== undefined && !samePath(usage.home, selected.home)
 
@@ -212,6 +221,7 @@ export default function HomeUsagePanel({ dshes, selectedId }: HomeUsagePanelProp
     setError('')
     setNotManaged(false)
     setUsage(null)
+    setProgress(null)
     try {
       // Cheap: settings only, no walking. It answers "is this dsh managed, and
       // which home does it own" in one step, so the page can explain a refusal
@@ -295,6 +305,12 @@ export default function HomeUsagePanel({ dshes, selectedId }: HomeUsagePanelProp
           <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, wordBreak: 'break-all' }}>
             {t('dsh.usage.measuringHome', { home: pending })}
           </Typography.Text>
+          {/* Counts, not a percentage: the walk cannot know the total up front. */}
+          {progress !== null && (
+            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, whiteSpace: 'nowrap' }}>
+              {t('dsh.usage.scanProgress', { count: progress.visited })}
+            </Typography.Text>
+          )}
         </div>
       )}
     </Panel>

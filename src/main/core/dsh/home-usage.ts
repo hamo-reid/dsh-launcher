@@ -31,11 +31,21 @@
  *
  * This module only ever enumerates and stats. Nothing here writes, moves or
  * deletes: a feature that reports on data must not be able to damage it.
+ *
+ * ── cooperative, not blocking ─────────────────────────────────────────────
+ *
+ * A deep pnpm tree is tens of thousands of entries, so the walk is async for one
+ * reason only: it hands the event loop back every `YIELD_CADENCE` entries
+ * (`shared/yield.ts`). The fs calls themselves stay synchronous — the arithmetic
+ * below is easier to trust that way — and the budget's wall-clock deadline now
+ * measures elapsed time including those yields, which is what the person waiting
+ * on the window experiences.
  */
 
 import { readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { logger } from '../shared/logger.ts'
+import { yieldToLoop as defaultYieldToLoop } from '../shared/yield.ts'
 import { isDeletableDsh } from './probe.ts'
 import type {
   DshEntry, DshHomeTarget, DshHomeUsage, HomeBrowseResult, HomeEntryRole, HomeEntryUsage,
@@ -89,6 +99,19 @@ export interface HomeUsageOptions {
   maxEntries?: number
   /** Wall-clock ceiling per home, ms. */
   deadlineMs?: number
+  /** Handed to the event loop between slices. Injectable so a test can count the
+   * yields instead of racing a real timer; production leaves it default. */
+  yieldToLoop?: () => Promise<void>
+  /** Called once per slice with how much has been seen. The IPC layer throttles
+   * the push; core only reports the counter it already maintains. */
+  onProgress?: (progress: ScanProgress) => void
+}
+
+/** How far one home's walk has got. The same `visited` counter the budget is
+ * spent against, plus the number of top-level rows finished. */
+export interface ScanProgress {
+  visited: number
+  entries: number
 }
 
 /** The budget of one home's scan. Shared by every top-level entry: the ceiling
@@ -99,6 +122,12 @@ interface Budget {
   deadline: number
   visited: number
   truncated: boolean
+  /** The event-loop hand-back between slices (see `YIELD_CADENCE`). */
+  yieldToLoop: () => Promise<void>
+  /** Progress sink (see `ScanProgress`); absent when nobody is watching. */
+  onProgress?: (progress: ScanProgress) => void
+  /** Top-level rows finished, rolled into the progress report. */
+  rows: number
 }
 
 /** One inode met while walking: the size every link reports, its link count, and
@@ -138,6 +167,9 @@ function newBudget(opts: HomeUsageOptions): Budget {
     deadline: Date.now() + (opts.deadlineMs ?? DEADLINE_MS),
     visited: 0,
     truncated: false,
+    yieldToLoop: opts.yieldToLoop ?? defaultYieldToLoop,
+    ...(opts.onProgress !== undefined ? { onProgress: opts.onProgress } : {}),
+    rows: 0,
   }
 }
 
@@ -151,6 +183,21 @@ function newWalk(budget: Budget, trackNodeModules: boolean): Walk {
     nodeModulesBytes: 0,
     nodeModulesFiles: 0,
   }
+}
+
+/** Entries visited between event-loop yields. Small enough that a slice stays
+ * well under a frame, large enough that one `setImmediate` per slice is noise. */
+export const YIELD_CADENCE = 512
+
+/** Hand the loop back every {@link YIELD_CADENCE} visited entries. The budget is
+ * shared by every top-level entry, so the cadence spans the whole home rather
+ * than restarting in each subtree. */
+async function maybeYield(budget: Budget): Promise<void> {
+  if (budget.visited % YIELD_CADENCE !== 0) return
+  // Report the slice that just finished, then hand the loop back: the listener is
+  // an IPC push, and it is only useful if it describes work already done.
+  budget.onProgress?.({ visited: budget.visited, entries: budget.rows })
+  await budget.yieldToLoop()
 }
 
 /** Whether the home's budget is spent (`w.truncated` follows this). */
@@ -191,8 +238,11 @@ function addFile(full: string, w: Walk, inNodeModules: boolean): void {
 }
 
 /** Enumerate a directory tree, recording every file. Iterative on the budget:
- * once it trips, the rest of the tree is not visited at all. */
-function walk(dir: string, w: Walk, inNodeModules: boolean): void {
+ * once it trips, the rest of the tree is not visited at all.
+ *
+ * Async only to yield the event loop (see `maybeYield`): the filesystem calls
+ * stay synchronous, which is what keeps the arithmetic below readable. */
+async function walk(dir: string, w: Walk, inNodeModules: boolean): Promise<void> {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true })
@@ -203,12 +253,15 @@ function walk(dir: string, w: Walk, inNodeModules: boolean): void {
   for (const entry of entries) {
     if (spent(w.budget)) return
     w.budget.visited += 1
+    // The only async boundary in the walk: without it this loop owns the thread
+    // for the whole budget.
+    await maybeYield(w.budget)
     // A junction / symlink is not this home's bytes: its target is counted where
     // it actually lives, and following it would walk out of the home entirely.
     if (entry.isSymbolicLink()) continue
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
-      walk(full, w, inNodeModules || entry.name === 'node_modules')
+      await walk(full, w, inNodeModules || entry.name === 'node_modules')
       continue
     }
     if (!entry.isFile()) continue
@@ -270,16 +323,16 @@ function mergeInto(sink: Map<string, Inode>, src: Map<string, Inode>): void {
  * plugin store's: a `node_modules` dir counts ALL of its bytes as hard-linked in,
  * while a `profiles` dir counts the bytes under its nested `node_modules`.
  */
-function measureChild(
+async function measureChild(
   parent: string,
   name: string,
   kind: 'dir' | 'file',
   budget: Budget,
-): { measured: Measured; inodes: Map<string, Inode> } {
+): Promise<{ measured: Measured; inodes: Map<string, Inode> }> {
   const full = join(parent, name)
   const isNodeModules = name === 'node_modules' && kind === 'dir'
   const w = newWalk(budget, (name === 'profiles' || isNodeModules) && kind === 'dir')
-  if (kind === 'dir') walk(full, w, isNodeModules)
+  if (kind === 'dir') await walk(full, w, isNodeModules)
   else addFile(full, w, false)
   return { measured: resultOf(w), inodes: w.inodes }
 }
@@ -292,7 +345,7 @@ function measureChild(
  * @param home - the `DSH_HOME` to walk.
  * @param opts - budget overrides.
  */
-export function measureHome(home: string, opts: HomeUsageOptions = {}): DshHomeUsage {
+export async function measureHome(home: string, opts: HomeUsageOptions = {}): Promise<DshHomeUsage> {
   const started = Date.now()
   const scannedAt = new Date(started).toISOString()
   const empty = (exists: boolean): DshHomeUsage => ({
@@ -328,10 +381,12 @@ export function measureHome(home: string, opts: HomeUsageOptions = {}): DshHomeU
     // a top-level FILE is recorded without descending, so `walk` would never
     // count it and a home made of many files would never trip the ceiling.
     budget.visited += 1
-    const { measured, inodes } = measureChild(home, top.name, kind, budget)
+    await maybeYield(budget)
+    const { measured, inodes } = await measureChild(home, top.name, kind, budget)
     mergeInto(homeInodes, inodes)
     files += measured.files
     errors += measured.errors
+    budget.rows += 1
     entries.push({
       name: top.name,
       kind,
@@ -400,8 +455,8 @@ export function homeTargets(entries: readonly DshEntry[], versionRoot: string): 
 }
 
 /** Measure ONE managed home, labelling it with the dsh that share it. */
-export function scanHome(target: HomeTarget, opts: HomeUsageOptions = {}): DshHomeUsage {
-  return { ...measureHome(target.home, opts), dshIds: target.dshIds }
+export async function scanHome(target: HomeTarget, opts: HomeUsageOptions = {}): Promise<DshHomeUsage> {
+  return { ...(await measureHome(target.home, opts)), dshIds: target.dshIds }
 }
 
 /** Largest reclaimable first, so "what would free the most" reads top-down. */
@@ -423,12 +478,16 @@ export function sortHomes(rows: readonly DshHomeUsage[]): DshHomeUsage[] {
  * @param opts - budget overrides.
  * @returns one row per managed home, largest reclaimable first.
  */
-export function gatherHomeUsage(
+export async function gatherHomeUsage(
   entries: readonly DshEntry[],
   versionRoot: string,
   opts: HomeUsageOptions = {},
-): DshHomeUsage[] {
-  return sortHomes(homeTargets(entries, versionRoot).map(target => scanHome(target, opts)))
+): Promise<DshHomeUsage[]> {
+  // Sequentially, not `Promise.all`: the homes share one disk and one budget
+  // window, and parallel walks would only make the last one finish later.
+  const rows: DshHomeUsage[] = []
+  for (const target of homeTargets(entries, versionRoot)) rows.push(await scanHome(target, opts))
+  return sortHomes(rows)
 }
 
 // ── structure browser ──────────────────────────────────────────────────────
@@ -485,7 +544,7 @@ export interface BrowseOptions extends HomeUsageOptions {
  * @param dir - the ABSOLUTE directory to list (pass {@link resolveInHome} first).
  * @param opts - row limit and scan budget.
  */
-export function browseDir(home: string, dir: string, opts: BrowseOptions = {}): HomeBrowseResult {
+export async function browseDir(home: string, dir: string, opts: BrowseOptions = {}): Promise<HomeBrowseResult> {
   const started = Date.now()
   const base = resolve(home)
   const target = resolve(dir)
@@ -528,7 +587,8 @@ export function browseDir(home: string, dir: string, opts: BrowseOptions = {}): 
     // A level of single files never descends, so the ceiling must count them here
     // (see the same note in `measureHome`).
     budget.visited += 1
-    const m = measureChild(target, child.name, kind, budget).measured
+    await maybeYield(budget)
+    const m = (await measureChild(target, child.name, kind, budget)).measured
     apparentBytes += m.apparentBytes
     reclaimableBytes += m.reclaimableBytes
     sharedBytes += m.sharedBytes

@@ -8,10 +8,11 @@
  * destructive helper in this repo is `scripts/safe-remove.ps1` (see AGENTS.md) —
  * never a bare recursive delete reachable from a "show me the sizes" button.
  *
- * Why one home per call: measuring a home is a synchronous walk (≈600 ms for a
- * 35k-file home). Doing every home in one request blocked the main process for
- * seconds with a single spinner; splitting it lets the page paint each result as
- * it lands and gives the event loop a turn between homes.
+ * Why one home per call: a 35k-file home is ≈600 ms of walk (a cold NTFS cache
+ * is several times that). Doing every home in one request blocked the main
+ * process for seconds with a single spinner; splitting it lets the page paint
+ * each result as it lands, and the walk itself yields the event loop between
+ * slices (`core/dsh/home-usage.ts`), so even one home never freezes the window.
  *
  * Every path crosses the boundary from the renderer, so both halves of the check
  * happen HERE: the home must be one this launcher actually manages (a system dsh
@@ -23,7 +24,7 @@ import { shell } from 'electron'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { dshVersionDir, readDshState } from '../../core/profile/appState.ts'
-import { browseDir, homeTargets, resolveInHome, scanHome } from '../../core/dsh/home-usage.ts'
+import { browseDir, homeTargets, resolveInHome, scanHome, type ScanProgress } from '../../core/dsh/home-usage.ts'
 import { fail, E } from '../../core/shared/errors.ts'
 import { handle } from '../handle.ts'
 import type {
@@ -49,6 +50,11 @@ function relPathOf(relPath: unknown): string | undefined {
   return typeof relPath === 'string' ? relPath : undefined
 }
 
+/** Minimum gap between progress pushes. A 39k-entry home yields ~76 times; at
+ * 16 ms each that would be 76 IPC messages for a number a person cannot read
+ * faster than ~10 times a second. */
+const PROGRESS_INTERVAL_MS = 100
+
 export function registerHomeUsageIpc(): void {
   // The managed homes, WITHOUT measuring any of them. Cheap: settings only.
   handle('home:targets', (): IpcResult<DshHomeTarget[]> => ({
@@ -57,15 +63,27 @@ export function registerHomeUsageIpc(): void {
   }))
 
   // Measure ONE managed home. The page calls this once per target.
-  handle('home:scan', (_event, home: unknown): IpcResult<DshHomeUsage> => {
+  handle('home:scan', async (event, home: unknown): Promise<IpcResult<DshHomeUsage>> => {
     const target = managedHomeFor(home)
     if (target === undefined) return fail(E.dshNotFound)
-    return { ok: true, value: scanHome(target) }
+    // The scan is ONE request, so the page cannot show movement without a push.
+    // Throttled HERE rather than in core: the send is what costs, and keeping the
+    // throttle local to the request means two scans cannot fight over it.
+    let lastSent = 0
+    const onProgress = (progress: ScanProgress): void => {
+      const now = Date.now()
+      if (now - lastSent < PROGRESS_INTERVAL_MS) return
+      lastSent = now
+      // The window can go away mid-scan (the close guard allows quitting).
+      if (event.sender.isDestroyed()) return
+      event.sender.send('home:scan:progress', { home: target.home, ...progress })
+    }
+    return { ok: true, value: await scanHome(target, { onProgress }) }
   })
 
   // List ONE level of a home for the structure browser. The child the user
   // clicks is its own call, so a deep tree costs only the levels opened.
-  handle('home:browse', (_event, home: unknown, relPath?: unknown, limit?: unknown): IpcResult<HomeBrowseResult> => {
+  handle('home:browse', async (_event, home: unknown, relPath?: unknown, limit?: unknown): Promise<IpcResult<HomeBrowseResult>> => {
     const target = managedHomeFor(home)
     if (target === undefined) return fail(E.dshNotFound)
     const rel = relPathOf(relPath)
@@ -73,7 +91,7 @@ export function registerHomeUsageIpc(): void {
     const dir = resolveInHome(target.home, rel)
     if (dir === undefined) return fail(E.homePathInvalid)
     const cap = typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? { limit } : {}
-    return { ok: true, value: browseDir(target.home, dir, cap) }
+    return { ok: true, value: await browseDir(target.home, dir, cap) }
   })
 
   // Reveal a managed home — or a sub-directory of it — in the OS file explorer.

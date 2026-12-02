@@ -248,6 +248,7 @@ const en: typeof zh = {
     'dsh.usage.idle': 'Click “Calculate sizes” to measure',
     'dsh.usage.recalc': 'Recalculate',
     'dsh.usage.measuringHome': 'Measuring {{home}}…',
+    'dsh.usage.scanProgress': '{{count}} entries scanned',
     'dsh.usage.stale': 'These numbers may be out of date.',
     'dsh.usage.reclaimable': 'Reclaimable ≈ {{size}}',
     'dsh.usage.apparent': 'Apparent {{size}}',

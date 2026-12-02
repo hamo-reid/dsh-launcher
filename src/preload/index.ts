@@ -13,6 +13,7 @@ import type {
   DshDataManifest,
   DshEntry,
   DshHomeTarget,
+  DshHomeScanProgress,
   DshHomeUsage,
   HomeBrowseResult,
   DshProfileInfo,
@@ -514,6 +515,11 @@ const api = {
       ipcRenderer.invoke('dsh:revealDir', id),
     homeTargets: (): Promise<IpcResult<DshHomeTarget[]>> =>
       ipcRenderer.invoke('home:targets'),
+    onHomeScanProgress: (callback: (progress: DshHomeScanProgress) => void): (() => void) => {
+      const handler = (_: unknown, progress: DshHomeScanProgress): void => callback(progress)
+      ipcRenderer.on('home:scan:progress', handler)
+      return () => { ipcRenderer.removeListener('home:scan:progress', handler) }
+    },
     homeScan: (home: string): Promise<IpcResult<DshHomeUsage>> =>
       ipcRenderer.invoke('home:scan', home),
     browseHome: (home: string, relPath?: string, limit?: number): Promise<IpcResult<HomeBrowseResult>> =>
