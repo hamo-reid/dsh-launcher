@@ -33,6 +33,13 @@ const en: typeof zh = {
     'about.update.check': 'Check for updates',
     'about.update.release': 'View release',
 
+    'error.boundary.title': 'This page hit an error',
+    'error.boundary.desc': 'Part of the interface crashed. Other pages still work, and the error has been written to the log.',
+    'error.boundary.scope': 'Failed in: {{scope}}',
+    'error.boundary.reload': 'Reopen this page',
+    'error.boundary.copy': 'Copy error',
+    'error.boundary.copied': 'Copied',
+    'error.boundary.openLogs': 'Open log folder',
     'common.cancel': 'Cancel',
     'common.ok': 'OK',
     'common.close': 'Close',

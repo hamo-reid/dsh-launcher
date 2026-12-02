@@ -12,6 +12,7 @@ export default defineConfig({
       // renderer): what these assert is the text a user reads, which is exactly
       // what the logic-only tests above cannot see. Coverage stays core-only.
       'src/renderer/src/views/**/*.test.tsx',
+      'src/renderer/src/components/**/*.test.tsx',
     ],
     coverage: {
       provider: 'v8',

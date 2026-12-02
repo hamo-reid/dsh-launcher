@@ -8,6 +8,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAppLang } from './i18n'
 import { LAYOUT } from './theme.ts'
+import ErrorBoundary from './components/ErrorBoundary.tsx'
 import OnboardingModal from './components/OnboardingModal.tsx'
 import CloseConfirmModal from './components/CloseConfirmModal.tsx'
 import DownloadPanel from './components/DownloadPanel.tsx'
@@ -231,14 +232,18 @@ export default function App() {
             <Spin />
           </div>
         )}>
-          {tab === 'run' && <RunsSection />}
-          {tab === 'profile' && <ProfileSection />}
-          {tab === 'presets' && <PresetsSection />}
-          {tab === 'plugins' && <PluginsSection key={pluginsEpoch} />}
-          {tab === 'extensions' && <ExtensionsSection />}
-          {tab === 'settings' && <SettingsSection />}
-          {tab === 'dsh' && <DshSection />}
-          {tab === 'about' && <AboutView />}
+          {/* Scoped per tab: a crashed view keeps its own fallback while the tab
+              bar and every other section stay usable, and switching tabs clears it. */}
+          <ErrorBoundary scope={tab}>
+            {tab === 'run' && <RunsSection />}
+            {tab === 'profile' && <ProfileSection />}
+            {tab === 'presets' && <PresetsSection />}
+            {tab === 'plugins' && <PluginsSection key={pluginsEpoch} />}
+            {tab === 'extensions' && <ExtensionsSection />}
+            {tab === 'settings' && <SettingsSection />}
+            {tab === 'dsh' && <DshSection />}
+            {tab === 'about' && <AboutView />}
+          </ErrorBoundary>
         </Suspense>
       </Content>
     </Layout>

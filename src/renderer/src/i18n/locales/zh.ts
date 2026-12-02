@@ -31,6 +31,13 @@ const zh = {
     'about.update.check': '检查更新',
     'about.update.release': '查看 Release',
 
+    'error.boundary.title': '这个页面出错了',
+    'error.boundary.desc': '界面的一部分崩溃了，其它页面仍然可用；错误已写进日志。',
+    'error.boundary.scope': '出错的位置：{{scope}}',
+    'error.boundary.reload': '重开这一页',
+    'error.boundary.copy': '复制错误',
+    'error.boundary.copied': '已复制',
+    'error.boundary.openLogs': '打开日志目录',
     'common.cancel': '取消',
     'common.ok': '确定',
     'common.close': '关闭',
