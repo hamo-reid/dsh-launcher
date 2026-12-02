@@ -25,6 +25,8 @@ import { hookWindowMaximize, registerWindowIpc } from './ipc/app/window.ts'
 import { registerLogsIpc } from './ipc/app/logs.ts'
 import { child, initLogger, logger, printBanner } from './core/shared/logger.ts'
 import { bannerLines, hookConsoleEncoding } from './core/shared/console.ts'
+import { startPerfWatch } from './core/shared/perf.ts'
+import { rendererEchoFloor, shouldEchoRendererConsole } from './core/shared/log-echo.ts'
 import {
   askOnCloseEnabled, closeToTrayEnabled, flushSettings, openDatabase, patchSettings,
 } from './core/settings/settings.ts'
@@ -46,6 +48,19 @@ const rlog = child('renderer')
 // Process-level breadcrumbs for anything that escapes the IPC try/catch.
 process.on('uncaughtException', (error) => logger.error('uncaughtException', error))
 process.on('unhandledRejection', (reason) => logger.error('unhandledRejection', reason))
+
+// GPU / utility-process deaths never reach a renderer console: without this they
+// vanish (a GPU reset is exactly the kind of thing a "why did the window go
+// blank" report needs). Registered once — `createWindow` may run more than once.
+// The timeline needs an end as well as a start: without this, "crashed" and
+// "closed normally" look the same in the archive.
+app.on('will-quit', () => logger.info('app quitting'))
+
+app.on('child-process-gone', (_event, details) => {
+  logger.error('child process gone', {
+    type: details.type, reason: details.reason, exitCode: details.exitCode,
+  })
+})
 
 // ── Single instance ──────────────────────────────────────────────────────────
 // Only one launcher may run. Besides preventing a user from opening it twice,
@@ -150,6 +165,8 @@ function createWindow(): void {
     },
   })
   hookWindowMaximize(win)
+  /** Whether this window already auto-reloaded after a renderer crash. */
+  let reloadedAfterCrash = false
 
   // Close the splash and show the window once the renderer is ready. A 15s
   // fallback still dismisses the splash even if ready-to-show never fires
@@ -227,8 +244,15 @@ function createWindow(): void {
   // is untrusted renderer text, so it is recorded as data, never as code.
   // Modern Electron signature: params ride directly on the Event object, with
   // `level` as a severity string ('verbose'|'info'|'warning'|'error').
+  //
+  // Volume bound: the FILE sink runs at `debug`, so echoing every console line
+  // turned a chatty view into megabytes of JSON. In a packaged app only warnings
+  // and errors are echoed (the ones worth reading later); `DSH_LOG_RENDERER=debug`
+  // restores the full stream, and dev builds always keep it.
+  const echoFloor = rendererEchoFloor(app.isPackaged, process.env.DSH_LOG_RENDERER)
   win.webContents.on('console-message', (event) => {
     const { level, message, lineNumber, sourceId } = event
+    if (!shouldEchoRendererConsole(level, echoFloor)) return
     const meta = { sourceId, line: lineNumber }
     if (level === 'error') rlog.error(`renderer: ${message}`, meta)
     else if (level === 'warning') rlog.warn(`renderer: ${message}`, meta)
@@ -256,6 +280,23 @@ function createWindow(): void {
     event.preventDefault()
     if (/^https?:/i.test(url)) void shell.openExternal(url)
   })
+
+  // ── Crash / hang breadcrumbs ────────────────────────────────────────────────
+  // `console-message` dies WITH the renderer, so a real process death (OOM, GPU
+  // reset, an integrity failure) used to leave nothing in the archive at all.
+  // These three are the only record of that class of failure. The reload is
+  // one-shot on purpose: a renderer that crashes while booting would otherwise
+  // flap the window forever.
+  win.webContents.on('render-process-gone', (_event, details) => {
+    logger.error('renderer process gone', { reason: details.reason, exitCode: details.exitCode })
+    if (reloadedAfterCrash) return
+    if (details.reason === 'crashed' || details.reason === 'oom') {
+      reloadedAfterCrash = true
+      rlog.warn('reloading the window after the renderer died')
+      if (!win.isDestroyed()) win.webContents.reload()
+    }
+  })
+  win.on('unresponsive', () => logger.warn('window unresponsive'))
 
   // Ask whether to minimize-to-tray or quit when closing, unless the user
   // picked "don't ask again". In prompt mode the renderer shows an in-app modal
@@ -352,7 +393,22 @@ app.whenReady().then(async () => {
 
   // 数据目录确定后立即初始化日志，早于任何业务/数据库工作。
   initLogger(join(app.getPath('userData'), 'logs'))
+  // Event-loop stall watchdog: on in dev builds, opt-in in a packaged one
+  // (`DSH_PERF_WATCH=1`). It writes a `{domain:"perf"}` line only when a tick is
+  // late, so it doubles as the gauge for "does the UI freeze anywhere".
+  const stopPerfWatch = startPerfWatch(!app.isPackaged || process.env.DSH_PERF_WATCH === '1')
+  app.on('will-quit', () => stopPerfWatch())
   logger.info('app starting', { version: app.getVersion() != null ? `v${app.getVersion()}` : '' })
+  // One line that makes every later line interpretable (and a bug report
+  // self-describing): which build, on what, and where its data lives.
+  logger.info('environment', {
+    packaged: app.isPackaged,
+    platform: process.platform,
+    arch: process.arch,
+    electron: process.versions.electron,
+    node: process.versions.node,
+    userData: app.getPath('userData'),
+  })
   // Signature launch logo — the first thing on the console, colour-graded so a
   // startup is instantly recognisable against the log stream that follows.
   printBanner(bannerLines(app.getVersion()), '96')
