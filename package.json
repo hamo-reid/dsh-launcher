@@ -24,8 +24,24 @@
     "files": [
       "out/**",
       "package.json",
-      "build/icon.ico"
+      "build/icon.ico",
+      "!**/sql.js/dist/sql-asm*",
+      "!**/sql.js/dist/sql-wasm-browser*",
+      "!**/sql.js/dist/worker.sql-*",
+      "!**/sql.js/dist/*-debug.*",
+      "!**/moment/locale/**",
+      "!**/moment/min/**",
+      "!**/moment/src/**",
+      "!**/moment/dist/**",
+      "!**/moment/ts3.1-typings/**",
+      "!**/moment/meteor/**",
+      "!**/*.map"
     ],
+    "electronLanguages": [
+      "en-US",
+      "zh-CN"
+    ],
+    "compression": "maximum",
     "asar": true,
     "asarUnpack": [
       "**/sql.js/**",

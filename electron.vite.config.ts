@@ -33,8 +33,14 @@ function dropUnusedMonacoFeatures(): Plugin {
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    // electron-vite leaves the main/preload bundles unminified. They ship inside
+    // app.asar, so minify them the same way the renderer is (~half the bytes);
+    // every externalized `require("…")` stays a literal, so resolution is unaffected.
+    build: { minify: 'esbuild' },
   },
-  preload: {},
+  preload: {
+    build: { minify: 'esbuild' },
+  },
   renderer: {
     plugins: [react(), dropUnusedMonacoFeatures()],
     build: {

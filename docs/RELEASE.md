@@ -73,6 +73,53 @@ git push origin release:main
 - 每次发版前确认 `docs/releases/v0.1.x.md` 存在，且 `package.json` 版本、tag、文件名三者一致。
 - changelog 至少要覆盖：功能改动、Bug 修复、优化、工程/架构改动。
 
+## 产物体积（不变量）
+
+electron-builder 把 `package.json` 的 **`dependencies` 全量装进 `app.asar`**，而渲染层的库
+（monaco-editor、antd、react…）其实已经被 Vite 打进了 `out/renderer`。所以产物里同一份代码
+会出现两次，第二次还是**未构建的整包**（monaco-editor 一个包 92 MB）。
+
+因此有一条必须守住的分界：
+
+- **`dependencies` 只放主进程运行时真的要 `require` 的包**。唯一判据是
+  `out/main/index.js` 顶部那串 `require("…")`（`pnpm build` 之后看，或
+  `Select-String -Path out/main/index.js -Pattern 'require\("'`）：当前是 adm-zip /
+  js-yaml / pnpm / semver / sql.js / winston / winston-daily-rotate-file。
+  **主进程新增一个 `require` 就必须把那个包留在 `dependencies`**，否则打包后运行时
+  `MODULE_NOT_FOUND`；反过来，只有渲染层用的库一律进 `devDependencies`。
+- `preload` 只 `require("electron")`，没有额外依赖。
+- `build.files` 里的 `!` 剔除的是**装了但永不加载**的文件：sql.js 的 asm / browser / debug
+  变体（`initSqlJs` 只 `resolve` `dist/sql-wasm.js` + `sql-wasm.wasm`）、moment 的
+  locale / min / src / dist（它只经由 winston-daily-rotate-file 的 file-stream-rotator 调
+  `moment().format(…)`，不切 locale）、以及所有 `*.map`。
+
+体积侧的另外三条约定（都不是「代码变少」，而是「别再装第二遍」）：
+
+- **`electronLanguages: ["en-US", "zh-CN"]`**：Electron 自带 55 个 Chromium 语言包（45.4 MB），
+  本应用的界面语言来自设置（`src/renderer/src/i18n`，不读 `navigator.language` / `app.getLocale()`），
+  所以只留两个 → 1.05 MB。**要支持新的系统语言时，改这里而不是去改 i18n 资源。**
+- **`compression: "maximum"`**：只作用于 portable/NSIS 的 7z 载荷（asar 本身不压缩）。
+- **主进程 / preload 也 minify**：electron-vite 默认 `minify: false`，见 `electron.vite.config.ts`；
+  外置依赖仍是字面量 `require("…")`，不影响解析。
+
+复测（`release/` 与 `out/` 都是忽略产物，可随时重建）：
+
+```bash
+pnpm pack:dir   # 或 pnpm pack:portable
+# app.asar / app.asar.unpacked / portable exe 三处体积
+```
+
+`0.6.0-beta4` 之后实测：`app.asar` + `app.asar.unpacked` 合计约 **26.2 MB**（改前 219.2 MB），
+其中 `out/` 13.2 MB、pnpm 9.8 MB、其余运行时依赖约 3 MB；`win-unpacked` 约 **312 MB**
+（其余是 Electron 运行时本身：exe 204 MB、dxcompiler.dll 24 MB、icudtl.dat 10 MB、
+`LICENSES.chromium.html` 15 MB…，不在本仓库控制范围内，删了分别踩合规与渲染兜底）；
+portable 单文件 **79 MB**（改前 204 MB）。**`dsh-launcher-<ver>-x64.nsis.7z` 是 portable exe
+的载荷，不是漏下的中间产物。**
+
+再把 `out/` 往下压只剩两条路，见 `electron.vite.config.ts` 的 `dropUnusedMonacoFeatures`：
+monaco 占了 `out/` 的约 9.0 MB（编辑器 7.5 MB + 两个 worker 1.5 MB + CSS 0.2 MB +
+codicon 字体 0.14 MB），要么按需裁剪 contribution（≈ −1.6 MB），要么换 CodeMirror（≈ −9 MB）。
+
 ## 发布后
 
 - 到 GitHub Releases 页确认正文与资产齐全；tag 页确认说明正常显示。
