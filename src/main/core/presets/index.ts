@@ -23,7 +23,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { collectInsertIds } from '../patch/patch.ts'
 import { homePatchPath, profilePatchPath, writePatchFile } from '../profile/home.ts'
+import { child } from '../shared/logger.ts'
 import { discoverPresets, presetById, presetRoots } from './roots.ts'
+
+/** Domain-tagged logger for the roster (`{domain:"presets"}`). */
+const plog = child('presets')
 import { directoryGradeTargets, gradeTargets, type GradeTarget } from './rating.ts'
 import { detectModel, profileLayers } from './layers.ts'
 import {
@@ -189,6 +193,14 @@ export function presetListing(ctx: DshContext, profile: string): PresetListing {
 
   if (model === 'declaration') {
     const { presets, warnings } = readDeclarations(layers)
+    // The page renders a broken declaration as a one-word tag; WHICH row and why
+    // live only in the model, so the archive has to carry them.
+    for (const preset of presets) {
+      if (preset.broken !== undefined) {
+        plog.warn(`preset row is broken: ${preset.id}`, { layer: preset.sourcePath, reason: preset.broken })
+      }
+    }
+    for (const warning of warnings) plog.debug(`preset roster: ${warning}`)
     const targets: GradeTarget[] = presets.map(p => ({ id: p.id, baseDir: p.baseDir, read: p.read }))
     return {
       profile,

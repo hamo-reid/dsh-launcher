@@ -23,9 +23,13 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isJsExpr, jsExprText } from '../patch/yaml.ts'
 import { resolveModule } from '../store/module-resolve.ts'
+import { child } from '../shared/logger.ts'
 import { readComposition, type CompositionRead, type CompositionRow } from './rows.ts'
 import type { DshContext } from '../profile/appState.ts'
 import type { PresetCompositionRow, PresetGrade, PresetMissingRow, PresetRow } from '../../../shared/types.ts'
+
+/** Domain-tagged logger for preset grading (`{domain:"presets"}`). */
+const rlog = child('presets')
 
 /** Whether `path` names an existing regular file (any stat failure is a no). */
 function isFile(path: string): boolean {
@@ -65,7 +69,9 @@ function rowResolves(
       // writes `./x.mjs`, which is the `preset` row kind and IS based.
       return isFile(row.name.startsWith('file:') ? fileURLToPath(new URL(row.name)) : row.name)
     } catch {
-      // A malformed URL names no file either.
+      // A malformed URL names no file either — and unlike "the file is missing",
+      // this one is a typo worth naming (the graded row only says "missing").
+      rlog.debug(`preset row has a malformed file: URL: ${row.name}`)
       return false
     }
   }

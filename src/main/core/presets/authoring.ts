@@ -14,10 +14,14 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { PRESET_ID_RE } from '../../../shared/preset.ts'
 import { E, throwE } from '../shared/errors.ts'
+import { child } from '../shared/logger.ts'
 import { writePresetMetadata } from './metadata.ts'
 import { discoverPresets, presetById, presetRoots } from './roots.ts'
 import type { DshContext } from '../profile/appState.ts'
 import type { PresetMetaInput, PresetRow } from '../../../shared/types.ts'
+
+/** Domain-tagged logger for preset writes (`{domain:"presets"}`). */
+const alog = child('presets')
 
 /** The root locally authored presets are written to.
  * @param roots - the dsh's roots, in precedence order.
@@ -52,6 +56,7 @@ function editablePreset(ctx: DshContext, id: string): PresetRow {
  */
 export function savePresetMeta(ctx: DshContext, id: string, meta: PresetMetaInput): void {
   writePresetMetadata(editablePreset(ctx, id).dir, meta)
+  alog.info(`preset metadata saved: ${id}`)
 }
 
 /**
@@ -91,6 +96,7 @@ export function copyPreset(ctx: DshContext, fromId: string, toId: string, name?:
     if (dest.startsWith(rootDir + sep)) rmSync(dest, { recursive: true, force: true })
     throw error
   }
+  alog.info(`preset copied: ${fromId} → ${toId}`)
 }
 
 /** The injected OS-recycle-bin move; main wires `shell.trashItem`, tests a fake. */
@@ -118,4 +124,7 @@ export async function deletePreset(ctx: DshContext, id: string): Promise<void> {
   if (!resolve(preset.dir).startsWith(rootDir + sep)) throwE(E.presetReadOnly, { preset: id })
   if (trash === null) throw new Error('preset trash mover is not wired')
   await trash(preset.dir)
+  // Reversible (OS recycle bin), but "which preset did I delete" is a question
+  // only the archive can answer later.
+  alog.info(`preset moved to trash: ${id}`)
 }

@@ -7,7 +7,11 @@
  */
 
 import type { ClassifiedRow, PluginRow, RowCreateInput } from '../../../shared/types.ts'
+import { child } from '../shared/logger.ts'
 import { dumpYaml, loadStructureOnly, type StructureParse } from './yaml.ts'
+
+/** Domain-tagged logger for patch writes (`{domain:"patch"}`). */
+const ylog = child('patch')
 
 /** The patch layer's filename. The same in the home and profile layers, and the
  * name a bundle's `dsh.bundle.patch` falls back to when it declares none.
@@ -267,7 +271,11 @@ export function assertPatchDocValid(next: string): void {
   try {
     check = loadStructureOnly(next)
   } catch (error) {
-    throw new Error(`patch 不是合法 YAML：${String(error instanceof Error ? error.message : error)}`)
+    const detail = String(error instanceof Error ? error.message : error)
+    // The refusal is user-facing, but "which write produced it" is not: log it
+    // before throwing so the archive keeps the cause.
+    ylog.warn(`patch rejected: not valid YAML (${detail})`)
+    throw new Error(`patch 不是合法 YAML：${detail}`)
   }
   // 只有注释 / 空文档由 js-yaml 5 自己拒绝（它抛 "expected a document"），已在上面
   // 的 catch 覆盖；`checked: false` 则意味着文档带 `!!js`，深度检查被跳过。
@@ -275,6 +283,7 @@ export function assertPatchDocValid(next: string): void {
   // dsh 要求 patch 顶层是 loader-patch 条目数组。对象、标量都会在启动时检查失败,
   // 必须在写入前拒绝——否则会静默写坏,到启动才暴露。
   if (!Array.isArray(check.value)) {
+    ylog.warn(`patch rejected: top level is ${typeof check.value}, not an array`)
     throw new Error('patch 顶层必须是 YAML 数组（loader patch 条目列表）')
   }
 }

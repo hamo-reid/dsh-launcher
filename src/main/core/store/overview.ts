@@ -20,9 +20,13 @@ import { registryById } from './registry.ts'
 import { SHIPPED_BUNDLE_NAMES } from '../../../shared/profile-name.ts'
 import { profilesRoot, type DshScope } from '../profile/appState.ts'
 import { readJsonFile } from '../shared/json-file.ts'
+import { child } from '../shared/logger.ts'
 import type {
   InstalledOverviewRow, PluginKind, PluginOrigin, PluginProvenance, PluginSource,
 } from '../../../shared/types.ts'
+
+/** Domain-tagged logger for store reads (`{domain:"store"}`). */
+const olog = child('store')
 
 /** Management precedence, most-manageable first. */
 const PROVENANCE_ORDER: readonly PluginProvenance[] = ['store', 'official', 'sub-bundle', 'local-link', 'external']
@@ -218,7 +222,9 @@ export function buildInstalledOverview(dshes: DshScope[], storeDir: string): Ins
       let manifest: { dependencies?: Record<string, string>; dsh?: { profile?: { bundles?: string[] } } }
       try {
         manifest = readJsonFile(manifestPath)
-      } catch {
+      } catch (error) {
+        // A profile that cannot be read silently loses all its bindings: name it.
+        olog.debug(`profile manifest unreadable: ${manifestPath}`, error)
         continue
       }
       const bundles = manifest.dsh?.profile?.bundles ?? []
@@ -343,7 +349,9 @@ function collectDirInodes(dir: string, into: Map<string, number>): void {
   let entries: Dirent[]
   try {
     entries = readdirSync(dir, { withFileTypes: true })
-  } catch {
+  } catch (error) {
+    // Returns half a size for the caller; the skip is the only trace.
+    olog.debug(`dir unreadable while counting: ${dir}`, error)
     return
   }
   for (const entry of entries) {
@@ -360,7 +368,10 @@ function collectDirInodes(dir: string, into: Map<string, number>): void {
       // but two distinct files that happen to report one inode number (seen on
       // some Windows volumes) no longer collapse into one and silently lose bytes.
       into.set(`${st.dev}:${st.ino}:${st.size}`, st.size)
-    } catch { /* transient / locked */ }
+    } catch (error) {
+      // Locked / vanished mid-walk: the file is left out of the total, so say so.
+      olog.debug(`file skipped while counting: ${full}`, error)
+    }
   }
 }
 
@@ -419,7 +430,8 @@ export function attachBindings(rows: InstalledOverviewRow[], dshes: DshScope[]):
       let manifest: { dependencies?: Record<string, string> }
       try {
         manifest = readJsonFile(join(root, entry.name, 'package.json'))
-      } catch {
+      } catch (error) {
+        olog.debug(`profile manifest unreadable while binding: ${join(root, entry.name, 'package.json')}`, error)
         continue
       }
       for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {

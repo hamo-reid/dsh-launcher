@@ -59,6 +59,16 @@ let seq = 0
 
 const RUN_LOG_CAP = 512 * 1024
 
+/** How much of a failed run's output is written to the archive. A boot crash is
+ * the one case nobody can reproduce after a restart, and the renderer's copy dies
+ * with it — so the tail goes to the log. */
+const FAIL_TAIL_CHARS = 4000
+
+/** The last `cap` characters of `text`, with the dropped length made visible. */
+function tailForLog(text: string, cap = FAIL_TAIL_CHARS): string {
+  return text.length > cap ? `…(+${String(text.length - cap)})${text.slice(text.length - cap)}` : text
+}
+
 /** Domain-tagged logger for the running dsh's live output (`{domain:"dsh-run"}`). */
 const dshRunLog = child('dsh-run')
 
@@ -271,6 +281,11 @@ export function registerRunIpc(): void {
         // A user-initiated abort is a normal stop, not a failure.
         if (run?.stopping === true) { code = 0; signal = null }
         logger.info(`run exited: ${profile} (code ${String(code)}${signal ? `, sig ${signal}` : ''})`)
+        // A failure is the only case where the output outlives the process in a
+        // useful way: the exit code alone answers nothing.
+        if (code !== 0) {
+          dshRunLog.warn(`run failed: ${profile}`, { output: tailForLog(run?.log ?? '') })
+        }
         runs.delete(id)
         broadcastRun({ type: 'exited', run: {
           id,

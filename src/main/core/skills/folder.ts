@@ -20,6 +20,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { E, throwE } from '../shared/errors.ts'
+import { child } from '../shared/logger.ts'
 import type { ParsedSkill } from './frontmatter.ts'
 import { installCandidates, parseSkillDirs } from './zip.ts'
 
@@ -31,12 +32,18 @@ import { installCandidates, parseSkillDirs } from './zip.ts'
  * @param folderPath - absolute directory the user picked.
  * @returns absolute candidate directories, in name order; `[]` when there is none.
  */
+/** Domain-tagged logger for skill folder imports (`{domain:"skills"}`). */
+const slog = child('skills')
+
 export function skillFolderDirs(folderPath: string): string[] {
   if (existsSync(join(folderPath, 'SKILL.md'))) return [folderPath]
   let entries
   try {
     entries = readdirSync(folderPath, { withFileTypes: true })
-  } catch {
+  } catch (error) {
+    // "Nothing to import" and "cannot look" produce the same empty answer; the
+    // archive is the only place that can tell them apart.
+    slog.debug(`skill folder unreadable: ${folderPath}`, error)
     return []
   }
   return entries
