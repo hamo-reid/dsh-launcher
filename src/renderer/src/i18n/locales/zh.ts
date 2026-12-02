@@ -163,9 +163,6 @@ const zh = {
     'run.start': '启动',
     'run.launchFailed': 'dsh 启动 / 运行失败——详见弹窗',
     'run.openedShell': '已在系统终端打开 {{profile}}',
-    'run.openUrlTitle': '打开链接',
-    'run.openUrlPrompt': '是否用默认浏览器打开？',
-    'run.open': '打开',
 
     'dsh.selectPlaceholder': '选择 DSH',
     'dsh.add.title': '添加 DSH',

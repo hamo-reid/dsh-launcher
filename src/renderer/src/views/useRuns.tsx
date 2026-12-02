@@ -3,7 +3,7 @@
  * `useRunRuntime` (which assumed at most one process). */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Modal, message, theme } from 'antd'
+import { message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { apiErrorText } from '../lib/ipc.ts'
 import type { InsertConflict, LaunchOptions, RunInfo, RunMode } from '../../../shared/types.ts'
@@ -61,7 +61,6 @@ function eaddrinuseFrom(logs: string): RegExpExecArray | null {
 
 export function useRuns(): UseRuns {
   const { t } = useTranslation()
-  const { token } = theme.useToken()
   const [running, setRunning] = useState<RunInfo[]>([])
   const [exited, setExited] = useState<RunInfo[]>([])
   const [logs, setLogs] = useState<Record<string, string>>({})
@@ -181,23 +180,12 @@ export function useRuns(): UseRuns {
   const selected = [...running, ...exited].find(r => r.id === selectedId)
   const logsOf = (id: string): string => logs[id] ?? ''
 
-  // Intercept a console URL: ask first, then open with the default handler.
+  // A console URL goes straight to the system handler: the link is the run's own
+  // output, and the main process already refuses anything that is not http(s)
+  // (`errors.run.openHttpOnly`), so asking "open it?" here was pure friction.
   const openUrl = (url: string): void => {
-    Modal.confirm({
-      title: t('run.openUrlTitle'),
-      content: (
-        <div>
-          {t('run.openUrlPrompt')}
-          <div style={{ wordBreak: 'break-all', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: token.fontSizeSM, color: token.colorTextSecondary, marginTop: token.paddingSM }}>
-            {url}
-          </div>
-        </div>
-      ),
-      okText: t('run.open'),
-      onOk: async () => {
-        const result = await window.api.run.openExternal(url)
-        if (!result.ok) void message.error(apiErrorText(result))
-      },
+    void window.api.run.openExternal(url).then(result => {
+      if (!result.ok) void message.error(apiErrorText(result))
     })
   }
 

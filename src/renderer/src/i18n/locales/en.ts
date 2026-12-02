@@ -165,9 +165,6 @@ const en: typeof zh = {
     'run.start': 'Start',
     'run.launchFailed': 'dsh failed to launch / run — see the dialog',
     'run.openedShell': 'Opened in the system terminal: {{profile}}',
-    'run.openUrlTitle': 'Open link',
-    'run.openUrlPrompt': 'Open with the default browser?',
-    'run.open': 'Open',
 
     'dsh.selectPlaceholder': 'Select a DSH',
     'dsh.add.title': 'Add DSH',
