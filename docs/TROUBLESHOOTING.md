@@ -329,6 +329,30 @@ launcher 用 Node 的解析链（从包锚点）逐行解析并报告：
 
 ---
 
+## 12. 日志与诊断开关（出问题先看这里）
+
+日志在 `<数据目录>/logs/main-<日期>.log`（JSON，一行一条）。设置页的日志卡片有**打开日志目录**与
+**最近的问题**（当天 `warn`/`error` 的最后 5 条），多数问题到这一步就能看清。**单文件 10 MB × 保留 7 天**，
+所以不会无限长。
+
+需要更细时用环境变量（打包版同样生效，启动前设）：
+
+| 变量 | 作用 | 默认 |
+|---|---|---|
+| `DSH_LOG_CONSOLE_LEVEL` | 控制台级别（旧名 `DSH_LOG_LEVEL` 仍兼容） | `debug` |
+| `DSH_LOG_FILE_LEVEL` | 文件 sink 级别 | `debug` |
+| `DSH_LOG_RENDERER=debug` | 打包版也把渲染层 `console.*` 全量写进文件 | 打包版只收 `warn`/`error` |
+| `DSH_IPC_AUDIT=1` | 每个 IPC 调用落一行（参数按凭据键脱敏，见 `src/main/ipc/audit.ts`） | 关 |
+| `DSH_PERF_WATCH=1` | 打包版也开事件循环看门狗：漂移 > 200 ms 记 `{domain:"perf", lagMs}` | dev 打开 |
+| `DSH_PNPM_TRACE=1` | 逐行流式记录 pnpm 输出（否则只留末尾摘要） | 关 |
+
+按域名 grep 比按 level 有用：`Select-String -Path <日志> -Pattern '"domain":"pnpm"'`。现有域名
+`pnpm` / `renderer` / `ipc` / `dsh-run` / `store` / `presets` / `patch` / `skills` / `mcp` / `market` / `combo` / `node` / `perf`；
+其余模块写无域名行，按消息前缀（如 `settings db opened`）grep。
+
+**日志目录建不起来时**（权限、磁盘满、数据目录被占用），启动会往 stderr 打一行
+`[dsh] log file sink disabled: …`，设置页的「最近的问题」也会直接报错——不会伪装成「没有问题」。
+
 ## 快速索引
 | 症状 | 章节 |
 |---|---|
@@ -343,3 +367,4 @@ launcher 用 Node 的解析链（从包锚点）逐行解析并报告：
 | 手动重装 / 接入 dsh | §9 |
 | 本地 / monorepo 插件开发 | §10 |
 | 一个 profile 改了、另一个进程重载了 | §11 |
+| 想看日志 / 开诊断开关 | §12 |

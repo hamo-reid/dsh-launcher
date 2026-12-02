@@ -16,6 +16,7 @@
 | [`specs/profile.md`](./specs/profile.md) | profile 位置与所有权、清单字段、写入契约、启动前预检、编辑面 |
 | [`specs/launch.md`](./specs/launch.md) | 启动命令组装、参数校验、多进程运行契约、运行页 UI 契约 |
 | [`specs/extensions.md`](./specs/extensions.md) | MCP 行级读写与密钥边界、Skill 根解析与导入规则 |
+| [`specs/observability.md`](./specs/observability.md) | 日志上限与 echo 判据、崩溃/挂起留痕、深遍历必须让出事件循环 |
 
 ## 未实现的设计
 

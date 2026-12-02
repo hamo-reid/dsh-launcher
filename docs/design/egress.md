@@ -1,21 +1,23 @@
 # 出网策略（Egress Policy）：自部署 registry / 代理 / 私有 CA
 
-> 状态：**P0 已落地**（设置项 `registryUrl` → `core/store/registry.ts` 的 `registryBase()`）；P1–P3 未开始
+> 状态：**P0 已落地，但形状已被按 scope 的路由表取代**（`registryUrl`/`registryScope` → `core/store/registry.ts` 的
+> `registries()` / `registryForSource()` / `SEARCH_REGISTRY`；`registryBase()` 这个函数已不存在）；P1–P3 未开始
 > 相关文件：`src/main/core/store/npm.ts`、`src/main/core/store/market.ts`、`src/main/core/store/updates.ts`、
 > `src/main/core/dsh/install.ts`、`src/main/core/dsh/pnpm.ts`、`src/main/core/profile/launch-spec.ts`、
 > `src/main/core/settings/secret-at-rest.ts`、`src/main/core/github/auth.ts`、`src/main/core/settings/normalize.ts`
 
 ## 1. 问题：一次操作，两个 registry
 
-> **落地进度**：launcher 自己 `fetch` 的那半**已修**（两处都走 `registryBase()`，见 §4）；pnpm 那半、TLS / 代理**一行没动**。
+> **落地进度**：launcher 自己 `fetch` 的那半**已修**（解析走 `registryForSource()`，关键词搜索固定走 `SEARCH_REGISTRY`——
+> 见 `registry.ts` 的「搜索不是路由」，§4）；pnpm 那半、TLS / 代理**一行没动**。
 > 下表保留设计当初记录的现状，URL 列已按当前代码标注。
 
 `src/main` 里一共 **8 处 `fetch`**，其中原先写死 npm 公共源的 **2 处**现在都走 `store/registry.ts` 的 `registryBase()`：
 
 | 位置 | 用途 | URL |
 |---|---|---|
-| `store/npm.ts:60` `npmSearch` | 插件市场搜索 | ✅ `registryBase()`（原写死 `https://registry.npmjs.org/-/v1/search`） |
-| `store/npm.ts:72` `fetchPackageVersions` | 版本下拉、插件更新检查、**dsh `latest`/`next` 解析** | ✅ `registryBase()`（原写死 `https://registry.npmjs.org/<name>`） |
+| `store/npm.ts:60` `npmSearch` | 插件市场搜索 | ✅ `SEARCH_REGISTRY`（= 公共源；搜索不路由到私有源） |
+| `store/npm.ts:72` `fetchPackageVersions` | 版本下拉、插件更新检查、**dsh `latest`/`next` 解析** | ✅ `registryForSource(name, source)`（按 scope 路由） |
 | `store/market.ts:153` | 社区市场目录 | 官方常量，**已支持用户镜像**（`marketSource`/`marketUrl`） |
 | `store/updates.ts:81` | github 源插件的最新 tag | `api.github.com` |
 | `github/updates.ts:56` | launcher 自身更新检查 | `api.github.com` |
