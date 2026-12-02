@@ -39,7 +39,10 @@ export function handle<TArgs extends unknown[], T>(
       }
       return result
     } catch (error) {
-      ipclog.debug(`ipc threw: ${channel}`)
+      // An unexpected throw is a BUG, not a business failure: the renderer only
+      // ever sees the envelope, so the archive is the only place the cause can
+      // survive. (Handlers return `fail(...)` for the expected refusals.)
+      ipclog.error(`ipc threw: ${channel}`, error)
       return failFromError(error)
     }
   })
