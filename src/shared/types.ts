@@ -1836,3 +1836,42 @@ export interface PresetMetaInput {
   description: string
   order: number | null
 }
+
+/** One renderer-side failure, as it crosses the IPC boundary for the log.
+ *
+ * Trimmed by the caller (`lib/errorReport.ts`) and again by the receiver
+ * (`core/shared/report.ts`): the renderer is untrusted text, so every field is
+ * bounded before it reaches a file. `scope` names the boundary that caught it
+ * (a tab name, or `app` for the root one). */
+export interface RendererErrorReport {
+  kind: 'boundary' | 'error' | 'rejection'
+  message: string
+  stack?: string
+  componentStack?: string
+  scope?: string
+}
+
+/** One warn/error line from today's log, as the Settings page shows it. */
+export interface LogProblem {
+  /** Local timestamp as the logger writes it (`2026-12-02T16:20:31.412`). */
+  time: string
+  level: 'warn' | 'error'
+  /** Domain tag, when the line carried one. */
+  domain?: string
+  message: string
+  /** Suppressed repeats merged into this line (renderer reports only). */
+  repeat?: number
+}
+
+/** One progress push while a home is being measured (`home:scan:progress`).
+ *
+ * The scan is a single request, so without this the page has nothing to show
+ * but an indeterminate spinner — for seconds on a cold cache. Counts only: the
+ * page does not need to know which path is being visited. */
+export interface DshHomeScanProgress {
+  home: string
+  /** Entries visited so far (files + directories). */
+  visited: number
+  /** Top-level rows finished so far. */
+  entries: number
+}

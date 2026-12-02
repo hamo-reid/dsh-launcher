@@ -35,6 +35,8 @@ import type {
   InstalledOverviewRow,
   InsertConflict,
   IpcResult,
+  LogProblem,
+  RendererErrorReport,
   AppUpdateInfo,
   LayerWrite,
   PluginUsagePoint,
@@ -537,6 +539,10 @@ const api = {
 
   logs: {
     reveal: (): Promise<IpcResult<boolean>> => ipcRenderer.invoke('logs:reveal'),
+    recent: (limit?: number): Promise<IpcResult<LogProblem[]>> =>
+      ipcRenderer.invoke('logs:recent', limit),
+    report: (payload: RendererErrorReport): Promise<IpcResult<boolean>> =>
+      ipcRenderer.invoke('logs:report', payload),
   },
 
   window: {

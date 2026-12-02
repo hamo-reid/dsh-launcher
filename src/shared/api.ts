@@ -38,6 +38,7 @@ import type {
   InsertConflict,
   IpcResult,
   LayerWrite,
+  LogProblem,
   PluginUsagePoint,
   PluginWriteConsent,
   PluginWritePending,
@@ -63,6 +64,7 @@ import type {
   RegistryEntryView,
   RegistryProbe,
   RegistrySource,
+  RendererErrorReport,
   RowCreateInput,
   PluginApplyResult,
   PluginCleanupResult,
@@ -510,6 +512,12 @@ eedsConfirm instead of doing it. */
   logs: {
     /** Open the log directory in the OS file explorer. */
     reveal: () => Promise<IpcResult<boolean>>
+    /** The last few warn/error lines from today's log (newest last). */
+    recent: (limit?: number) => Promise<IpcResult<LogProblem[]>>
+    /** Record a renderer-side crash into the main archive
+     * (`{domain:"renderer"}`). Fire-and-forget: the fallback UI must not depend
+     * on it succeeding. Repeats of one message are throttled in the main process. */
+    report: (payload: RendererErrorReport) => Promise<IpcResult<boolean>>
   }
 
   window: {
